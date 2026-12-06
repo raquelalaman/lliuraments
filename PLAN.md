@@ -5,22 +5,20 @@ A web app for one teacher to track project submissions for a class group: a grid
 
 ## Folder structure
 ```
-server.js                 # Node server, only node:http + node:fs; serves webs/ and /api
-package.json              # scripts: "start": "node server.js", "test": "node --test"
+server.js                 # Node server at the repo root, only Node built-in modules (node:http, node:fs, node:path…); serves webs/ and /api
+package.json              # "type": "module"; scripts: "start": "node server.js", "test": "node --test"
 data/
   lliuraments.json        # JSON data file (gitignored? no — it's data, keep tracked or not, see notes)
-lib/                      # testable logic, no DOM, no http
-  store.js                # read/write data/lliuraments.json, id allocation, validation, cascade deletes
-  gradebook.js            # pure functions: cell status (delivered/late/pending), row & column totals
 webs/
   index.html              # the single page
   styles.css              # clean, mobile-first, accessible styling
-  app.js                  # DOM glue: renders the table, wires fetch() calls to /api
-test/
-  store.test.js           # run with `node --test` (Node's built-in test runner)
-  gradebook.test.js
+  main.js                 # DOM glue: renders the table, wires fetch() calls to /api
+  lliuraments.js          # app logic as pure functions (status derivation, totals, validation): one ES module used by both the page and server.js
+tests/
+  lliuraments.test.mjs    # unit tests for webs/lliuraments.js (node:test + node:assert)
+  api.test.mjs            # API tests: createServer on port 0 with a temp copy of the data
 ```
-Key constraint honored: `lib/` holds all logic as pure ESM modules, importable both by `server.js` and by the browser (served statically), so `test/*.test.js` can exercise it with `node --test` with **zero installs**. `server.js` stays thin (routing + static files + calling `lib/`), and `webs/app.js` stays thin (render + events).
+Key constraint honored: no web file lives at the repo root — everything the browser loads is under `webs/`. `webs/lliuraments.js` holds all logic as pure functions in one ES module, imported by both `server.js` and the page, so `tests/*.test.mjs` can exercise it with `node --test` and **zero installs**. `server.js` stays thin (routing + static files + calling `webs/lliuraments.js`), and `webs/main.js` stays thin (render + events).
 
 ## Data model (`data/lliuraments.json`)
 ```json
@@ -35,7 +33,7 @@ Key constraint honored: `lib/` holds all logic as pure ESM modules, importable b
 - Derived state, never stored: a cell is **delivered** if a delivery exists with `date <= dueDate`, **late** if `date > dueDate`, **pending** if no delivery. Deleting a student or practice cascades to its deliveries.
 
 ## API (all JSON under `/api`)
-- `GET /api/board` — the whole board in one response (`{ practices, students, deliveries }`); the page computes totals client-side from `lib/gradebook.js`. One endpoint keeps the server trivial.
+- `GET /api/data` — the whole board in one response (`{ practices, students, deliveries }`), fetched by the page with `fetch` and `cache: "no-store"`; the page computes totals client-side from `webs/lliuraments.js`. One endpoint keeps the server trivial.
 - `POST /api/students` `{ name, group }` · `PUT /api/students/:id` · `DELETE /api/students/:id` (cascades deliveries)
 - `POST /api/practices` `{ title, dueDate }` · `PUT /api/practices/:id` · `DELETE /api/practices/:id` (cascades deliveries)
 - `PUT /api/deliveries/:studentId/:practiceId` `{ date }` — creates **or** overwrites the delivery (this is the "undo": undo = overwrite with a new date, or delete)
@@ -44,8 +42,8 @@ Key constraint honored: `lib/` holds all logic as pure ESM modules, importable b
 
 ## Testing strategy
 **Automated (`node --test`, no installs):**
-- `gradebook`: status derivation (on-time vs late boundary — delivery **on** the due date counts as delivered), row totals (delivered/late/pending counts), column totals (delivery % and days-remaining, including "due today" and "overdue"), cascade-delete helpers.
-- `store`: id allocation (first id = 1, gaps after deletes), JSON file round-trip against a temp file, validation rejections (blank title/name, malformed `dueDate`/`date`), cascade delete of deliveries when a student/practice is removed.
+- `tests/lliuraments.test.mjs` — pure logic: status derivation (on-time vs late boundary — delivery **on** the due date counts as delivered), row totals (delivered/late/pending counts), column totals (delivery % and days-remaining, including "due today" and "overdue"), cascade-delete helpers, id allocation (first id = 1, gaps after deletes), validation rejections (blank title/name, malformed `dueDate`/`date`).
+- `tests/api.test.mjs` — API tests: start `createServer` on port 0 with a temp copy of the data, make requests with `fetch`, close the server when done. No test may modify `data/lliuraments.json`.
 
 **Manual (browser, checked by hand):**
 - Table readability with a full group (~30 students × 8 practices): horizontal scroll, sticky first column, column totals row placement.
@@ -64,3 +62,8 @@ Key constraint honored: `lib/` holds all logic as pure ESM modules, importable b
 ## Open points before implementation
 - `data/lliuraments.json`: commit it to git (seed data) or gitignore it and generate an empty file on first run? I'd gitignore it and create it on first run — cleaner for a personal tool.
 - Undo semantics: I've planned "locked = no click-to-edit; undo button + `confirm()` to clear". Confirm that's what you meant by "desfer".
+
+## Tasks
+1:[done] T01 · Read-only board served — `tasks/T01-read-only-board.md`
+2:[ready] T02 · Manage students — `tasks/T02-manage-students.md` (depends on T01)
+3:[ready] T03 · Manage practices — `tasks/T03-manage-practices.md` (depends on T01)
