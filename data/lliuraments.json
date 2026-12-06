@@ -1,0 +1,24 @@
+{
+  "practices": [
+    { "id": 1, "title": "Scraper de premsa local", "dueDate": "2026-11-20" },
+    { "id": 2, "title": "Bot de Telegram per a consultes", "dueDate": "2026-12-04" },
+    { "id": 3, "title": "Visualització de dades amb D3", "dueDate": "2026-12-18" }
+  ],
+  "students": [
+    { "id": 1, "name": "Maria Puig", "group": "1SMR" },
+    { "id": 2, "name": "Jan Soler", "group": "1SMR" },
+    { "id": 3, "name": "Laia Ferrer", "group": "1SMR" },
+    { "id": 4, "name": "Oriol Camps", "group": "1SMR" },
+    { "id": 5, "name": "Núria Vidal", "group": "2DAW" }
+  ],
+  "deliveries": [
+    { "studentId": 1, "practiceId": 1, "date": "2026-11-18" },
+    { "studentId": 2, "practiceId": 1, "date": "2026-11-23" },
+    { "studentId": 3, "practiceId": 1, "date": "2026-11-20" },
+    { "studentId": 5, "practiceId": 1, "date": "2026-12-01" },
+    { "studentId": 1, "practiceId": 2, "date": "2026-12-03" },
+    { "studentId": 3, "practiceId": 2, "date": "2026-12-06" },
+    { "studentId": 5, "practiceId": 2, "date": "2026-12-04" },
+    { "studentId": 2, "practiceId": 3, "date": "2026-12-05" }
+  ]
+}
