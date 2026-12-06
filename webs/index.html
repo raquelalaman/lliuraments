@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lliuraments</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Lliuraments</h1>
+  </header>
+
+  <main>
+    <section id="taula" aria-labelledby="taula-titol">
+      <h2 id="taula-titol">Tauler de lliuraments</h2>
+      <p id="estat" role="status" aria-live="polite" class="missatge">Carregant les dades…</p>
+      <div class="taula-scroll" hidden>
+        <table id="taula-lliuraments">
+          <caption class="taula-captions">Estat de lliurament de cada alumne per pràctica</caption>
+          <thead>
+            <tr id="capcalera-practiques"></tr>
+          </thead>
+          <tbody id="cossos-estudiants"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <p>Lliuraments — gestor d'entregues de classe per a una sola persona docent.</p>
+  </footer>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

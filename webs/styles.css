@@ -1,0 +1,164 @@
+/* Lliuraments — single stylesheet.
+   Design rules: tokens in :root, one system font stack, card blocks on a
+   light gray page, dense readable table with horizontal scroll, status
+   badges (text + soft colour, never colour alone).
+   The mobile card layout and the sticky first column belong to T06. */
+
+:root {
+  /* Colours */
+  --color-page: #f3f4f6;
+  --color-card: #ffffff;
+  --color-border: #e5e7eb;
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-delivered: #065f46;
+  --color-delivered-bg: #d1fae5;
+  --color-late: #92400e;
+  --color-late-bg: #fef3c7;
+  --color-pending: #374151;
+  --color-pending-bg: #e5e7eb;
+  --color-error: #b91c1c;
+  --color-error-bg: #fee2e2;
+
+  /* Spacing and radii */
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --radius: 0.5rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+header,
+main,
+footer {
+  margin-inline: auto;
+  max-width: 1280px;
+  padding-inline: var(--space-4);
+}
+
+header {
+  padding-block: var(--space-4);
+}
+
+main {
+  padding-block: var(--space-4);
+}
+
+footer {
+  padding-block: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+/* Every block is a card: white background, soft border, rounded corners. */
+section {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+section h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.125rem;
+}
+
+/* Status message (loading / error). */
+.missatge {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-pending-bg);
+  color: var(--color-pending);
+}
+
+.missatge[hidden] {
+  display: none;
+}
+
+.missatge.is-error {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+/* Dense table, horizontally scrollable when it does not fit the window
+   (this is what keeps the page readable from 375px up). */
+.taula-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.taula-scroll[hidden] {
+  display: none;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 32rem;
+}
+
+caption {
+  caption-side: top;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+thead th {
+  background: var(--color-page);
+  font-size: 0.875rem;
+}
+
+tbody tr:last-child th,
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Status badges: text plus a soft background colour, never colour alone. */
+.estat {
+  font-size: 0.875rem;
+}
+
+.estat--delivered {
+  background: var(--color-delivered-bg);
+  color: var(--color-delivered);
+}
+
+.estat--late {
+  background: var(--color-late-bg);
+  color: var(--color-late);
+}
+
+.estat--pending {
+  background: var(--color-pending-bg);
+  color: var(--color-pending);
+}
