@@ -1,0 +1,66 @@
+# Plan: Lliuraments — a single-user classroom deliverables tracker
+
+## Objective
+A web app for one teacher to track project submissions for a class group: a grid with one row per student and one column per practice, each cell showing **delivered / late / pending**. The teacher marks a delivery with its date (locked once set, undoable only via a confirm dialog) and manages students and practices. Row totals show delivered/late/pending counts per student; column totals show delivery % and days remaining per practice. No login — it runs on the teacher's machine as a personal tool.
+
+## Folder structure
+```
+server.js                 # Node server, only node:http + node:fs; serves webs/ and /api
+package.json              # scripts: "start": "node server.js", "test": "node --test"
+data/
+  lliuraments.json        # JSON data file (gitignored? no — it's data, keep tracked or not, see notes)
+lib/                      # testable logic, no DOM, no http
+  store.js                # read/write data/lliuraments.json, id allocation, validation, cascade deletes
+  gradebook.js            # pure functions: cell status (delivered/late/pending), row & column totals
+webs/
+  index.html              # the single page
+  styles.css              # clean, mobile-first, accessible styling
+  app.js                  # DOM glue: renders the table, wires fetch() calls to /api
+test/
+  store.test.js           # run with `node --test` (Node's built-in test runner)
+  gradebook.test.js
+```
+Key constraint honored: `lib/` holds all logic as pure ESM modules, importable both by `server.js` and by the browser (served statically), so `test/*.test.js` can exercise it with `node --test` with **zero installs**. `server.js` stays thin (routing + static files + calling `lib/`), and `webs/app.js` stays thin (render + events).
+
+## Data model (`data/lliuraments.json`)
+```json
+{
+  "practices":  [{ "id": 1, "title": "Scraper", "dueDate": "2026-02-10" }],
+  "students":   [{ "id": 1, "name": "Maria Puig", "group": "1SMR" }],
+  "deliveries": [{ "studentId": 1, "practiceId": 1, "date": "2026-02-08" }]
+}
+```
+- Integer ids, allocated as `max(id)+1` (students/practices); `deliveries` keyed by the `(studentId, practiceId)` pair.
+- Dates are `YYYY-MM-DD` strings; comparisons done on date strings only (no timezone math).
+- Derived state, never stored: a cell is **delivered** if a delivery exists with `date <= dueDate`, **late** if `date > dueDate`, **pending** if no delivery. Deleting a student or practice cascades to its deliveries.
+
+## API (all JSON under `/api`)
+- `GET /api/board` — the whole board in one response (`{ practices, students, deliveries }`); the page computes totals client-side from `lib/gradebook.js`. One endpoint keeps the server trivial.
+- `POST /api/students` `{ name, group }` · `PUT /api/students/:id` · `DELETE /api/students/:id` (cascades deliveries)
+- `POST /api/practices` `{ title, dueDate }` · `PUT /api/practices/:id` · `DELETE /api/practices/:id` (cascades deliveries)
+- `PUT /api/deliveries/:studentId/:practiceId` `{ date }` — creates **or** overwrites the delivery (this is the "undo": undo = overwrite with a new date, or delete)
+- `DELETE /api/deliveries/:studentId/:practiceId` — clears a cell
+- Errors: `404` for unknown ids, `400` for invalid payloads (missing/blank name, bad date format, etc.). Writes are serialized (single-user, but the file write must stay atomic: read → mutate → write).
+
+## Testing strategy
+**Automated (`node --test`, no installs):**
+- `gradebook`: status derivation (on-time vs late boundary — delivery **on** the due date counts as delivered), row totals (delivered/late/pending counts), column totals (delivery % and days-remaining, including "due today" and "overdue"), cascade-delete helpers.
+- `store`: id allocation (first id = 1, gaps after deletes), JSON file round-trip against a temp file, validation rejections (blank title/name, malformed `dueDate`/`date`), cascade delete of deliveries when a student/practice is removed.
+
+**Manual (browser, checked by hand):**
+- Table readability with a full group (~30 students × 8 practices): horizontal scroll, sticky first column, column totals row placement.
+- Locked-cell UX: clicking a filled cell does nothing (or shows the date read-only); the undo button shows a native `confirm()` and only clears on confirm.
+- Mobile layout (375px width), keyboard tab-through of the table and forms, color contrast of the three status colors (never color-only — each status also has a letter/icon + `aria-label`).
+- Persistence across server restart (data survives because it's on disk).
+
+## The six features, in build order
+1. **Read-only board served**: the teacher can run `npm start` and open `http://localhost:3000` to see the students × practices table rendered from `data/lliuraments.json` via `GET /api/board`, with correct delivered/late/pending cell colors and row totals — nothing is editable yet.
+2. **Manage students**: the teacher can add a student (name + group), rename one, and delete one (with a confirm dialog that also removes that student's deliveries), and the table updates immediately.
+3. **Manage practices**: the teacher can add a practice (title + due date), edit either field, and delete one (with confirm, cascading its deliveries), and the table's columns update immediately.
+4. **Mark a delivery**: the teacher can click an empty cell, pick the delivery date in a date picker, and the cell turns green (on time) or amber (late) — and once marked, the cell is locked so the only way to change it is the undo button, which asks for confirmation before clearing the cell.
+5. **Column and row insights**: the teacher sees, per student row, delivered/late/pending counts, and per practice column, the delivery percentage and days remaining until the due date (with an "overdue" marker once passed).
+6. **Polish**: the teacher gets the finished-product feel — mobile-friendly layout (scrollable table, sticky student column, comfortable touch targets), full keyboard access, and status conveyed by icon + text + color for accessibility.
+
+## Open points before implementation
+- `data/lliuraments.json`: commit it to git (seed data) or gitignore it and generate an empty file on first run? I'd gitignore it and create it on first run — cleaner for a personal tool.
+- Undo semantics: I've planned "locked = no click-to-edit; undo button + `confirm()` to clear". Confirm that's what you meant by "desfer".
