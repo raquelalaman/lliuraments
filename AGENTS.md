@@ -1,16 +1,17 @@
 # AGENTS.md — Lliuraments
 
-Guide to the OpenCode harness of this repository: the agents in `.agents/agents/`, the command in `.agents/commands/`, the skills in `.agents/skills/` and the task workflow they implement. `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
+Guide to the OpenCode harness of this repository: the agents in `.agents/agents/`, the commands in `.agents/commands/`, the skills in `.agents/skills/` and the task workflow they implement. `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
 
 ## When the task workflow runs
 
-The task workflow below runs **only** when the user runs `/next-task` or explicitly asks to continue task-driven development. For ordinary prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** touch the "## Tasks" section of `PLAN.md`.
+The task workflow below runs **only** when the user runs `/next-task` or `/run-tasks`, or explicitly asks to continue task-driven development. For ordinary prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** touch the "## Tasks" section of `PLAN.md`.
 
 ## Task workflow
 
 - Tasks are Markdown files in `tasks/`, one file per task, each with its acceptance criteria.
 - The "## Tasks" section of `PLAN.md` is the single source of truth for task order and status. Statuses: `N:[backlog]`, `N:[ready]`, `N:[in progress]`, `N:[in review]`, `N:[done]`.
 - `/next-task` picks the highest-priority `N:[ready]` task (lowest N; tasks left `in progress` or `in review` by an interrupted run go back to `ready`), implements that one task only, verifies every acceptance criterion, marks the task `done` only when all of them pass, and commits it as `TXX: <title>`. If validation fails, the task goes back to `ready` with the reason written under it and nothing is committed.
+- `/run-tasks` runs the `/next-task` workflow in a loop: one task per cycle, re-reading `PLAN.md` before and after every cycle. It stops when no `[ready]` task is left, as soon as a cycle fails, or after the given number of completed tasks (10 by default), and prints a summary of the run.
 - Only the orchestrator edits `PLAN.md`, and only its "## Tasks" section. Never work on more than one task per run.
 
 ### Roles
