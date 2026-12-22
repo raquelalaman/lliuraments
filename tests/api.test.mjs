@@ -336,3 +336,199 @@ test("DELETE /api/students/:id removes the student and their deliveries; unknown
     "the data file must be unchanged after a 404",
   );
 });
+
+test("POST /api/practices creates a practice and answers 200 with the full data", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+
+  const response = await fetch(`${baseUrl}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Pràctica Nova", dueDate: "2026-03-15" }),
+  });
+  assert.strictEqual(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/json/);
+
+  const body = await response.json();
+  assert.ok(Array.isArray(body.practices), "the answer carries the full data");
+  assert.ok(Array.isArray(body.students));
+  assert.ok(Array.isArray(body.deliveries));
+
+  const created = body.practices.find((practice) => practice.title === "Pràctica Nova");
+  assert.ok(created, "the new practice must be present in the answer");
+  assert.strictEqual(created.dueDate, "2026-03-15");
+  const expectedId = Math.max(...before.practices.map((practice) => practice.id)) + 1;
+  assert.strictEqual(created.id, expectedId, "the id must be max(id) + 1");
+
+  // The change is persisted in the data file.
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    persisted.practices.some(
+      (practice) => practice.id === created.id && practice.title === "Pràctica Nova",
+    ),
+    "the new practice must be written to the data file",
+  );
+});
+
+test("POST /api/practices on empty practices allocates the first id (1)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-test-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await writeFile(
+    dataFile,
+    JSON.stringify({ practices: [], students: [], deliveries: [] }),
+    "utf8",
+  );
+
+  const server = createServer(dataFile);
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(async () => {
+    await new Promise((done) => server.close(done));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Primera Pràctica", dueDate: "2026-02-01" }),
+  });
+  assert.strictEqual(response.status, 200);
+  const body = await response.json();
+  assert.strictEqual(body.practices.length, 1);
+  assert.strictEqual(body.practices[0].id, 1, "the first id must be 1");
+});
+
+test("POST /api/practices with a blank title answers 400 and changes nothing", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = await readFile(dataFile, "utf8");
+
+  const response = await fetch(`${baseUrl}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "   ", dueDate: "2026-03-15" }),
+  });
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual(await response.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    before,
+    "the data file must be unchanged",
+  );
+});
+
+test("POST /api/practices with a malformed dueDate answers 400 and changes nothing", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = await readFile(dataFile, "utf8");
+
+  for (const dueDate of ["2026-02-30", "15/03/2026", "2026-3-15", ""]) {
+    const response = await fetch(`${baseUrl}/api/practices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Pràctica", dueDate }),
+    });
+    assert.strictEqual(response.status, 400, `dueDate ${JSON.stringify(dueDate)} must be rejected`);
+    assert.deepStrictEqual(await response.json(), { error: "missatge" });
+  }
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    before,
+    "the data file must be unchanged",
+  );
+});
+
+test("PUT /api/practices/:id edits title and date; an unknown id answers 404", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const target = before.practices[0];
+
+  const edited = await fetch(`${baseUrl}/api/practices/${target.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Títol Nou", dueDate: "2026-04-01" }),
+  });
+  assert.strictEqual(edited.status, 200);
+  const editedBody = await edited.json();
+  const updated = editedBody.practices.find((practice) => practice.id === target.id);
+  assert.ok(updated, "the practice must still be present");
+  assert.strictEqual(updated.title, "Títol Nou");
+  assert.strictEqual(updated.dueDate, "2026-04-01");
+  assert.strictEqual(
+    editedBody.practices.length,
+    before.practices.length,
+    "no practice is added or removed by an edit",
+  );
+
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    persisted.practices.some(
+      (practice) => practice.id === target.id && practice.title === "Títol Nou",
+    ),
+    "the edit must be written to the data file",
+  );
+
+  // Unknown id: 404 with the JSON error body, and nothing changes.
+  const fileBefore = await readFile(dataFile, "utf8");
+  const unknown = await fetch(`${baseUrl}/api/practices/999999`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "No", dueDate: "2026-04-01" }),
+  });
+  assert.strictEqual(unknown.status, 404);
+  assert.deepStrictEqual(await unknown.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    fileBefore,
+    "the data file must be unchanged after a 404",
+  );
+});
+
+test("DELETE /api/practices/:id removes the practice and its deliveries; unknown id answers 404", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const target = before.practices.find((practice) =>
+    before.deliveries.some((delivery) => delivery.practiceId === practice.id),
+  );
+  assert.ok(target, "the seed data needs a practice with deliveries");
+
+  const response = await fetch(`${baseUrl}/api/practices/${target.id}`, {
+    method: "DELETE",
+  });
+  assert.strictEqual(response.status, 200);
+  const body = await response.json();
+
+  assert.ok(
+    !body.practices.some((practice) => practice.id === target.id),
+    "the practice must be gone from the answer",
+  );
+  assert.ok(
+    !body.deliveries.some((delivery) => delivery.practiceId === target.id),
+    "the practice's deliveries must be gone from the answer",
+  );
+  // Other practices keep their deliveries.
+  const kept = before.deliveries.filter(
+    (delivery) => delivery.practiceId !== target.id,
+  );
+  assert.deepStrictEqual(body.deliveries, kept);
+
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    !persisted.practices.some((practice) => practice.id === target.id),
+    "the deletion must be written to the data file",
+  );
+  assert.ok(
+    !persisted.deliveries.some((delivery) => delivery.practiceId === target.id),
+    "the cascade must be written to the data file",
+  );
+
+  // Unknown id: 404 with the JSON error body, and nothing changes.
+  const fileBefore = await readFile(dataFile, "utf8");
+  const unknown = await fetch(`${baseUrl}/api/practices/999999`, {
+    method: "DELETE",
+  });
+  assert.strictEqual(unknown.status, 404);
+  assert.deepStrictEqual(await unknown.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    fileBefore,
+    "the data file must be unchanged after a 404",
+  );
+});

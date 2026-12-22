@@ -143,8 +143,10 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
-/* Student form (T02): labelled fields, at the end of the page. */
-.formulari-alumne {
+/* Student and practice forms (T02, T03): labelled fields, at the end of
+   the page. */
+.formulari-alumne,
+.formulari-practica {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -208,6 +210,48 @@ tbody tr:last-child td {
 
 .botó--eliminar:hover {
   border-color: var(--color-error);
+}
+
+/* Practice column header (T03): narrow column, title on up to two lines,
+   and one line of small text underneath with the date and the actions. */
+.capcalera-practica {
+  max-width: 200px;
+  white-space: normal;
+}
+
+.practica-titol {
+  display: block;
+  font-weight: 600;
+}
+
+.practica-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 0.25rem;
+  white-space: nowrap;
+}
+
+.practica-data {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Header actions (T03): small text-only buttons — no background, no
+   border. The delete action is danger-coloured, never colour alone. */
+.botó--text {
+  background: transparent;
+  padding: 0.25rem var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+
+.botó--text:hover {
+  text-decoration: underline;
+}
+
+.botó--text--perill {
+  color: var(--color-error);
 }
 
 /* Visible focus on every interactive element. */

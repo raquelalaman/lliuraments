@@ -88,3 +88,46 @@ export function removeStudent(data, studentId) {
     ),
   };
 }
+
+/**
+ * Check that a value is a real calendar date written as YYYY-MM-DD.
+ * The string must match ^\d{4}-\d{2}-\d{2}$ and name an existing day
+ * (e.g. "2026-02-30" and "2026-3-04" are invalid).
+ *
+ * @param {unknown} value value to check.
+ * @returns {boolean} true only for a valid YYYY-MM-DD calendar date.
+ */
+export function isValidDate(value) {
+  if (typeof value !== "string") return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (month < 1 || month > 12 || day < 1) return false;
+  // Days in the month: 31, or 30 in April/June/September/November, or
+  // 29 in February (leap years included, no timezone math needed).
+  const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > daysInMonth) return false;
+  if (month === 2 && day === 29) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    if (!leap) return false;
+  }
+  return true;
+}
+
+/**
+ * Remove one practice and cascade-delete every delivery that belongs to
+ * it. Returns a NEW object: the input is never mutated.
+ *
+ * @param {{practices: Array<{id: number}>, students: Array, deliveries: Array<{practiceId: number}>}} data
+ * @param {number} practiceId id of the practice to remove.
+ * @returns {{practices: Array, students: Array, deliveries: Array}} new data
+ *   without the practice and without its deliveries.
+ */
+export function removePractice(data, practiceId) {
+  return {
+    practices: data.practices.filter((practice) => practice.id !== practiceId),
+    students: data.students,
+    deliveries: data.deliveries.filter(
+      (delivery) => delivery.practiceId !== practiceId,
+    ),
+  };
+}

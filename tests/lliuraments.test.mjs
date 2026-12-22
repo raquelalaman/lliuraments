@@ -7,7 +7,9 @@ import {
   cellStatus,
   findDelivery,
   formatDate,
+  isValidDate,
   nextId,
+  removePractice,
   removeStudent,
   statusLabel,
 } from "../webs/lliuraments.js";
@@ -139,6 +141,115 @@ test("removeStudent: returns a new object and never mutates the input", () => {
 
   assert.notStrictEqual(updated, data, "the result must be a new object");
   assert.notStrictEqual(updated.students, data.students, "new students array");
+  assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
+  assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
+});
+
+test("isValidDate accepts a real YYYY-MM-DD calendar date", () => {
+  assert.strictEqual(isValidDate("2026-02-10"), true);
+  assert.strictEqual(isValidDate("2026-12-31"), true);
+  assert.strictEqual(isValidDate("2024-02-29"), true, "2024 is a leap year");
+  assert.strictEqual(isValidDate("2026-01-01"), true);
+});
+
+test("isValidDate rejects a wrong separator or format", () => {
+  assert.strictEqual(isValidDate("2026/02/10"), false, "slashes are not allowed");
+  assert.strictEqual(isValidDate("2026-3-04"), false, "month must have two digits");
+  assert.strictEqual(isValidDate("26-02-10"), false, "year must have four digits");
+  assert.strictEqual(isValidDate("2026-02-10 "), false, "no trailing space");
+});
+
+test("isValidDate rejects an impossible day", () => {
+  assert.strictEqual(isValidDate("2026-02-30"), false, "February never has 30 days");
+  assert.strictEqual(isValidDate("2026-02-29"), false, "2026 is not a leap year");
+  assert.strictEqual(isValidDate("2026-04-31"), false, "April has 30 days");
+  assert.strictEqual(isValidDate("2026-00-10"), false, "month 0 does not exist");
+  assert.strictEqual(isValidDate("2026-13-01"), false, "month 13 does not exist");
+  assert.strictEqual(isValidDate("2026-01-00"), false, "day 0 does not exist");
+});
+
+test("isValidDate rejects an empty string and non-strings", () => {
+  assert.strictEqual(isValidDate(""), false);
+  assert.strictEqual(isValidDate(null), false);
+  assert.strictEqual(isValidDate(undefined), false);
+  assert.strictEqual(isValidDate(20260210), false);
+});
+
+test("removePractice: removes the practice and cascades its deliveries", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "P1", dueDate: "2026-02-10" },
+      { id: 2, title: "P2", dueDate: "2026-03-01" },
+    ],
+    students: [
+      { id: 1, name: "Maria", group: "1SMR" },
+      { id: 2, name: "Jan", group: "1SMR" },
+    ],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-02-08" },
+      { studentId: 2, practiceId: 1, date: "2026-02-09" },
+      { studentId: 1, practiceId: 2, date: "2026-03-01" },
+    ],
+  };
+
+  const updated = removePractice(data, 1);
+
+  assert.deepStrictEqual(
+    updated.practices,
+    [{ id: 2, title: "P2", dueDate: "2026-03-01" }],
+    "the removed practice must be gone",
+  );
+  assert.deepStrictEqual(
+    updated.deliveries,
+    [{ studentId: 1, practiceId: 2, date: "2026-03-01" }],
+    "only the removed practice's deliveries must be gone",
+  );
+  assert.deepStrictEqual(updated.students, data.students, "students are kept");
+});
+
+test("removePractice: keeps other practices' deliveries", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "A", dueDate: "2026-02-10" },
+      { id: 2, title: "B", dueDate: "2026-02-20" },
+      { id: 3, title: "C", dueDate: "2026-03-01" },
+    ],
+    students: [],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-02-08" },
+      { studentId: 2, practiceId: 2, date: "2026-02-18" },
+      { studentId: 3, practiceId: 3, date: "2026-02-28" },
+    ],
+  };
+
+  const updated = removePractice(data, 2);
+
+  assert.strictEqual(updated.practices.length, 2);
+  assert.deepStrictEqual(
+    updated.deliveries.map((delivery) => delivery.practiceId),
+    [1, 3],
+    "the other practices' deliveries must be kept",
+  );
+});
+
+test("removePractice: returns a new object and never mutates the input", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "P1", dueDate: "2026-02-10" },
+      { id: 2, title: "P2", dueDate: "2026-03-01" },
+    ],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-02-08" },
+      { studentId: 1, practiceId: 2, date: "2026-03-01" },
+    ],
+  };
+  const snapshot = JSON.parse(JSON.stringify(data));
+
+  const updated = removePractice(data, 1);
+
+  assert.notStrictEqual(updated, data, "the result must be a new object");
+  assert.notStrictEqual(updated.practices, data.practices, "new practices array");
   assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
   assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
 });

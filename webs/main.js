@@ -1,11 +1,13 @@
 // Lliuraments — DOM code: fetches /api/data, renders the board and
-// manages students (add / delete) through the API.
+// manages students (add / delete) and practices (add / edit / delete)
+// through the API.
 // All data comes from the server; nothing is hardcoded here.
 
 import {
   cellStatus,
   findDelivery,
   formatDate,
+  removePractice,
   removeStudent,
   statusLabel,
 } from "./lliuraments.js";
@@ -17,6 +19,17 @@ const tableBody = document.getElementById("cossos-estudiants");
 const studentForm = document.getElementById("form-alumne");
 const nameInput = document.getElementById("alumne-nom");
 const groupInput = document.getElementById("alumne-grup");
+const practiceForm = document.getElementById("form-practica");
+const practiceTitleInput = document.getElementById("practica-titol");
+const practiceDateInput = document.getElementById("practica-data-limite");
+const practiceSubmitButton = document.getElementById("boton-practica");
+
+const ADD_PRACTICE_LABEL = "Afegeix pràctica";
+const SAVE_PRACTICE_LABEL = "Desa";
+
+// The id of the practice being edited, or null when the form adds a
+// new practice. Drives the submit button label and the POST/PUT choice.
+let editingPracticeId = null;
 
 const ERROR_MESSAGE = "No s'han pogut carregar les dades.";
 const WRITE_ERROR_MESSAGE = "No s'ha pogut desar el canvi. Torneu-ho a provar.";
@@ -75,6 +88,47 @@ function createDeleteCell(student) {
   return cell;
 }
 
+/**
+ * Build one practice column header: the title, the due date as
+ * DD/MM/YYYY and the "Edita" / "Elimina" action buttons.
+ */
+function createPracticeHeader(practice) {
+  const head = document.createElement("th");
+  head.scope = "col";
+  head.className = "capcalera-practica";
+
+  const title = document.createElement("span");
+  title.className = "practica-titol";
+  title.textContent = practice.title;
+
+  const meta = document.createElement("span");
+  meta.className = "practica-meta";
+
+  const date = document.createElement("span");
+  date.className = "practica-data";
+  date.textContent = formatDate(practice.dueDate);
+
+  const editButton = document.createElement("button");
+  editButton.type = "button";
+  editButton.className = "botó botó--text";
+  editButton.textContent = "Edita";
+  editButton.addEventListener("click", () => {
+    startEditPractice(practice);
+  });
+
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "botó botó--text botó--text--perill";
+  deleteButton.textContent = "Elimina";
+  deleteButton.addEventListener("click", () => {
+    deletePractice(practice);
+  });
+
+  meta.append(date, editButton, deleteButton);
+  head.append(title, meta);
+  return head;
+}
+
 /** Render the whole board: one row per student, one column per practice. */
 function renderBoard({ practices, students, deliveries }) {
   headRow.replaceChildren();
@@ -86,11 +140,7 @@ function renderBoard({ practices, students, deliveries }) {
   headRow.append(corner);
 
   for (const practice of practices) {
-    const head = document.createElement("th");
-    head.scope = "col";
-    // Header cell: practice title plus its due date as DD/MM/YYYY.
-    head.textContent = `${practice.title} — ${formatDate(practice.dueDate)}`;
-    headRow.append(head);
+    headRow.append(createPracticeHeader(practice));
   }
 
   for (const student of students) {
@@ -182,6 +232,99 @@ async function addStudent(event) {
   }
 }
 
+/**
+ * Fill the practices form with one practice and switch the submit
+ * button to "Desa": the next submit updates this practice (PUT).
+ */
+function startEditPractice(practice) {
+  editingPracticeId = practice.id;
+  practiceTitleInput.value = practice.title;
+  practiceDateInput.value = practice.dueDate;
+  practiceSubmitButton.textContent = SAVE_PRACTICE_LABEL;
+  practiceTitleInput.focus();
+}
+
+/** Reset the practices form to the "add" mode. */
+function resetPracticeForm() {
+  editingPracticeId = null;
+  practiceForm.reset();
+  practiceSubmitButton.textContent = ADD_PRACTICE_LABEL;
+}
+
+/**
+ * Submit the practices form: POST a new practice or PUT the one being
+ * edited, then re-render from the server response. On failure a visible
+ * error message is shown and the page never goes blank.
+ */
+async function submitPractice(event) {
+  event.preventDefault();
+  const title = practiceTitleInput.value.trim();
+  const dueDate = practiceDateInput.value;
+  if (title === "" || dueDate === "") return;
+
+  const isEdit = editingPracticeId !== null;
+  const url = isEdit ? `/api/practices/${editingPracticeId}` : "/api/practices";
+
+  try {
+    const response = await fetch(url, {
+      method: isEdit ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, dueDate }),
+    });
+    if (!response.ok) {
+      throw new Error(`${isEdit ? "PUT" : "POST"} failed with status ${response.status}`);
+    }
+    const data = await response.json();
+    lastData = data;
+    renderBoard(data);
+    resetPracticeForm();
+    practiceTitleInput.focus();
+  } catch {
+    // Server error or no response: visible message, the page never goes blank.
+    showWriteError();
+  }
+}
+
+/**
+ * Delete one practice after a native confirm. The board is updated
+ * optimistically with removePractice (practice + its deliveries) and
+ * re-rendered from the server response; on failure the previous board
+ * is restored and a visible error message is shown.
+ */
+async function deletePractice(practice) {
+  const confirmed = window.confirm(
+    `Segur que vols eliminar la pràctica ${practice.title}?`,
+  );
+  if (!confirmed) return;
+
+  const previousData = lastData;
+  if (previousData) {
+    renderBoard(removePractice(previousData, practice.id));
+  }
+
+  try {
+    const response = await fetch(`/api/practices/${practice.id}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      throw new Error(`DELETE failed with status ${response.status}`);
+    }
+    const data = await response.json();
+    lastData = data;
+    // If the deleted practice was the one being edited, leave edit mode.
+    if (editingPracticeId === practice.id) {
+      resetPracticeForm();
+    }
+    renderBoard(data);
+  } catch {
+    // Server error or no response: restore the board and show the error.
+    if (previousData) {
+      renderBoard(previousData);
+    }
+    showWriteError();
+  }
+}
+
 async function loadBoard() {
   statusMessage.textContent = "Carregant les dades…";
   statusMessage.hidden = false;
@@ -201,4 +344,5 @@ async function loadBoard() {
 }
 
 studentForm.addEventListener("submit", addStudent);
+practiceForm.addEventListener("submit", submitPractice);
 loadBoard();
