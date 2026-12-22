@@ -1,14 +1,17 @@
-// Lliuraments — read-only HTTP server (T01).
+// Lliuraments — HTTP server: read-only board (T01) + student writes (T02).
 // Node built-in modules only, zero dependencies.
 //
 // `createServer(dataFile)` returns a server that is NOT yet listening.
 // The server only calls `listen` (on process.env.PORT or 3000, with
 // data/lliuraments.json) when this file is run directly.
 
+import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { nextId, removeStudent } from "./webs/lliuraments.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -94,6 +97,141 @@ async function serveStatic(res, websDir, pathname) {
 export function createServer(dataFile) {
   const websDir = join(ROOT, "webs");
 
+  // Writes are serialized: every write task is chained onto the previous
+  // one, so two concurrent requests can never interleave read → mutate →
+  // write on the same data file.
+  let writeQueue = Promise.resolve();
+  function enqueueWrite(task) {
+    const run = writeQueue.then(task, task);
+    writeQueue = run.catch(() => {});
+    return run;
+  }
+
+  /** Read the data file fresh: there is no in-memory copy of the data. */
+  async function readData() {
+    const raw = await readFile(dataFile, "utf8");
+    return JSON.parse(raw);
+  }
+
+  /**
+   * Write the data atomically: write a temp file next to the data file,
+   * then rename it over the target. A reader never sees a half-written
+   * file, and a crash leaves either the old or the new content.
+   */
+  async function writeData(data) {
+    const tempFile = `${dataFile}.${randomUUID()}.tmp`;
+    await writeFile(tempFile, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    await rename(tempFile, dataFile);
+  }
+
+  /** Read the request body as text (used to detect malformed JSON). */
+  async function readBody(req) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
+  /**
+   * Validate a student payload: `name` and `group` must be present and
+   * not blank after trimming. Returns the trimmed values or null.
+   */
+  function parseStudentPayload(body) {
+    let payload;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return null;
+    }
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      return null;
+    }
+    const { name, group } = payload;
+    if (typeof name !== "string" || typeof group !== "string") return null;
+    const trimmedName = name.trim();
+    const trimmedGroup = group.trim();
+    if (trimmedName === "" || trimmedGroup === "") return null;
+    return { name: trimmedName, group: trimmedGroup };
+  }
+
+  /** Parse an id from an /api/students/:id path; null when not a number. */
+  function parseStudentId(pathname) {
+    const match = pathname.match(/^\/api\/students\/(\d+)$/);
+    if (!match) return null;
+    return Number(match[1]);
+  }
+
+  /**
+   * Handle POST /api/students, PUT /api/students/:id and
+   * DELETE /api/students/:id. Throws when the data file cannot be read
+   * or written; the caller answers 500 in that case.
+   */
+  async function handleStudentsRoute(req, res, pathname) {
+    const studentId = parseStudentId(pathname);
+
+    if (req.method === "POST" && pathname === "/api/students") {
+      const body = await readBody(req);
+      const student = parseStudentPayload(body);
+      if (!student) {
+        sendJson(res, 400, { error: "missatge" });
+        return;
+      }
+      await enqueueWrite(async () => {
+        const data = await readData();
+        const students = data.students ?? [];
+        students.push({ id: nextId(students), ...student });
+        await writeData({ ...data, students });
+      });
+      const data = await readData();
+      sendJson(res, 200, {
+        practices: data.practices ?? [],
+        students: data.students ?? [],
+        deliveries: data.deliveries ?? [],
+      });
+      return;
+    }
+
+    if (studentId !== null && (req.method === "PUT" || req.method === "DELETE")) {
+      let student = null;
+      if (req.method === "PUT") {
+        const body = await readBody(req);
+        student = parseStudentPayload(body);
+        if (!student) {
+          sendJson(res, 400, { error: "missatge" });
+          return;
+        }
+      }
+      await enqueueWrite(async () => {
+        const data = await readData();
+        const students = data.students ?? [];
+        const existing = students.find((s) => s.id === studentId);
+        if (!existing) {
+          // Unknown id: answer 404 and change nothing.
+          sendJson(res, 404, { error: "missatge" });
+          return;
+        }
+        if (req.method === "PUT") {
+          existing.name = student.name;
+          existing.group = student.group;
+          await writeData({ ...data, students });
+        } else {
+          // Cascade: the student and every delivery with that studentId.
+          await writeData(removeStudent(data, studentId));
+        }
+      });
+      if (res.writableEnded) return; // 404 was already sent inside the task.
+      const data = await readData();
+      sendJson(res, 200, {
+        practices: data.practices ?? [],
+        students: data.students ?? [],
+        deliveries: data.deliveries ?? [],
+      });
+      return;
+    }
+
+    // Known /api/students path with an unsupported method: 404.
+    sendJson(res, 404, { error: "missatge" });
+  }
+
   return createHttpServer(async (req, res) => {
     let pathname;
     try {
@@ -124,7 +262,20 @@ export function createServer(dataFile) {
       return;
     }
 
-    // Any other /api/* route is unknown in this task: 404 with a JSON body.
+    // Student writes (T02). Every successful write answers 200 with the
+    // full updated data; invalid payloads answer 400 and unknown ids 404,
+    // both with { error: "missatge" } and without changing the data file.
+    if (pathname === "/api/students" || /^\/api\/students\/\d+$/.test(pathname)) {
+      try {
+        await handleStudentsRoute(req, res, pathname);
+      } catch {
+        // Data file unreadable or unwritable: answer an error, never crash.
+        if (!res.writableEnded) sendJson(res, 500, { error: "missatge" });
+      }
+      return;
+    }
+
+    // Any other /api/* route is unknown: 404 with a JSON body.
     if (pathname.startsWith("/api/")) {
       sendJson(res, 404, { error: "missatge" });
       return;

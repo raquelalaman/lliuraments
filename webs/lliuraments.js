@@ -56,3 +56,35 @@ export function formatDate(isoDate) {
   const [year, month, day] = isoDate.split("-");
   return `${day}/${month}/${year}`;
 }
+
+/**
+ * Allocate the next integer id: max(id) + 1, or 1 for an empty list.
+ * Used for students (and later practices) so ids never collide, even
+ * after deletions leave gaps.
+ *
+ * @param {Array<{id: number}>} items objects with a numeric id.
+ * @returns {number} the id to allocate.
+ */
+export function nextId(items) {
+  if (items.length === 0) return 1;
+  return Math.max(...items.map((item) => item.id)) + 1;
+}
+
+/**
+ * Remove one student and cascade-delete every delivery that belongs to
+ * them. Returns a NEW object: the input is never mutated.
+ *
+ * @param {{practices: Array, students: Array<{id: number}>, deliveries: Array<{studentId: number}>}} data
+ * @param {number} studentId id of the student to remove.
+ * @returns {{practices: Array, students: Array, deliveries: Array}} new data
+ *   without the student and without their deliveries.
+ */
+export function removeStudent(data, studentId) {
+  return {
+    practices: data.practices,
+    students: data.students.filter((student) => student.id !== studentId),
+    deliveries: data.deliveries.filter(
+      (delivery) => delivery.studentId !== studentId,
+    ),
+  };
+}

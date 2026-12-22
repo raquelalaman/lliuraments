@@ -16,6 +16,25 @@ const DATA_FILE = join(ROOT, "data", "lliuraments.json");
 
 const { createServer } = await import(pathToFileURL(join(ROOT, "server.js")).href);
 
+/**
+ * Start the server on port 0 with a temporary copy of the seed data and
+ * register cleanup. Returns the base URL and the temporary data file.
+ */
+async function startTestServer(t) {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-test-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await writeFile(dataFile, await readFile(DATA_FILE, "utf8"), "utf8");
+
+  const server = createServer(dataFile);
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(async () => {
+    await new Promise((done) => server.close(done));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  return { baseUrl: `http://127.0.0.1:${server.address().port}`, dataFile };
+}
+
 test("GET /api/data answers 200 with the three arrays, fresh on every request", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "lliuraments-test-"));
   const dataFile = join(dir, "lliuraments.json");
@@ -118,4 +137,202 @@ test("static files are served only from webs/ and never escape it", async (t) =>
   assert.strictEqual(encoded.status, 404);
   const encodedBody = await encoded.text();
   assert.doesNotMatch(encodedBody, /"practices"/, "the data file must not leak");
+});
+
+test("POST /api/students creates a student and answers 200 with the full data", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+
+  const response = await fetch(`${baseUrl}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Aina Bosch", group: "2DAW" }),
+  });
+  assert.strictEqual(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/json/);
+
+  const body = await response.json();
+  assert.ok(Array.isArray(body.practices), "the answer carries the full data");
+  assert.ok(Array.isArray(body.students));
+  assert.ok(Array.isArray(body.deliveries));
+
+  const created = body.students.find((student) => student.name === "Aina Bosch");
+  assert.ok(created, "the new student must be present in the answer");
+  assert.strictEqual(created.group, "2DAW");
+  const expectedId = Math.max(...before.students.map((student) => student.id)) + 1;
+  assert.strictEqual(created.id, expectedId, "the id must be max(id) + 1");
+
+  // The change is persisted in the data file.
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    persisted.students.some(
+      (student) => student.id === created.id && student.name === "Aina Bosch",
+    ),
+    "the new student must be written to the data file",
+  );
+});
+
+test("POST /api/students on empty students allocates the first id (1)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-test-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await writeFile(
+    dataFile,
+    JSON.stringify({ practices: [], students: [], deliveries: [] }),
+    "utf8",
+  );
+
+  const server = createServer(dataFile);
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(async () => {
+    await new Promise((done) => server.close(done));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Primer Alumne", group: "1SMR" }),
+  });
+  assert.strictEqual(response.status, 200);
+  const body = await response.json();
+  assert.strictEqual(body.students.length, 1);
+  assert.strictEqual(body.students[0].id, 1, "the first id must be 1");
+});
+
+test("POST /api/students with a blank name answers 400 and changes nothing", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = await readFile(dataFile, "utf8");
+
+  const response = await fetch(`${baseUrl}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "   ", group: "2DAW" }),
+  });
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual(await response.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    before,
+    "the data file must be unchanged",
+  );
+});
+
+test("POST /api/students with malformed JSON answers 400 and changes nothing", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = await readFile(dataFile, "utf8");
+
+  const response = await fetch(`${baseUrl}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{ this is not json",
+  });
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual(await response.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    before,
+    "the data file must be unchanged",
+  );
+});
+
+test("PUT /api/students/:id renames a student; an unknown id answers 404", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const target = before.students[0];
+
+  const renamed = await fetch(`${baseUrl}/api/students/${target.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Nom Nou", group: "2DAW" }),
+  });
+  assert.strictEqual(renamed.status, 200);
+  const renamedBody = await renamed.json();
+  const updated = renamedBody.students.find((student) => student.id === target.id);
+  assert.ok(updated, "the student must still be present");
+  assert.strictEqual(updated.name, "Nom Nou");
+  assert.strictEqual(updated.group, "2DAW");
+  assert.strictEqual(
+    renamedBody.students.length,
+    before.students.length,
+    "no student is added or removed by a rename",
+  );
+
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    persisted.students.some(
+      (student) => student.id === target.id && student.name === "Nom Nou",
+    ),
+    "the rename must be written to the data file",
+  );
+
+  // Unknown id: 404 with the JSON error body, and nothing changes.
+  const fileBefore = await readFile(dataFile, "utf8");
+  const unknown = await fetch(`${baseUrl}/api/students/999999`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "No", group: "No" }),
+  });
+  assert.strictEqual(unknown.status, 404);
+  assert.deepStrictEqual(await unknown.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    fileBefore,
+    "the data file must be unchanged after a 404",
+  );
+});
+
+test("DELETE /api/students/:id removes the student and their deliveries; unknown id answers 404", async (t) => {
+  const { baseUrl, dataFile } = await startTestServer(t);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const target = before.students.find((student) =>
+    before.deliveries.some((delivery) => delivery.studentId === student.id),
+  );
+  assert.ok(target, "the seed data needs a student with deliveries");
+
+  const response = await fetch(`${baseUrl}/api/students/${target.id}`, {
+    method: "DELETE",
+  });
+  assert.strictEqual(response.status, 200);
+  const body = await response.json();
+
+  assert.ok(
+    !body.students.some((student) => student.id === target.id),
+    "the student must be gone from the answer",
+  );
+  assert.ok(
+    !body.deliveries.some((delivery) => delivery.studentId === target.id),
+    "the student's deliveries must be gone from the answer",
+  );
+  assert.ok(
+    body.deliveries.every((delivery) => delivery.studentId !== target.id),
+    "no delivery of the removed student may remain",
+  );
+  // Other students keep their deliveries.
+  const kept = before.deliveries.filter(
+    (delivery) => delivery.studentId !== target.id,
+  );
+  assert.deepStrictEqual(body.deliveries, kept);
+
+  const persisted = JSON.parse(await readFile(dataFile, "utf8"));
+  assert.ok(
+    !persisted.students.some((student) => student.id === target.id),
+    "the deletion must be written to the data file",
+  );
+  assert.ok(
+    !persisted.deliveries.some((delivery) => delivery.studentId === target.id),
+    "the cascade must be written to the data file",
+  );
+
+  // Unknown id: 404 with the JSON error body, and nothing changes.
+  const fileBefore = await readFile(dataFile, "utf8");
+  const unknown = await fetch(`${baseUrl}/api/students/999999`, {
+    method: "DELETE",
+  });
+  assert.strictEqual(unknown.status, 404);
+  assert.deepStrictEqual(await unknown.json(), { error: "missatge" });
+  assert.strictEqual(
+    await readFile(dataFile, "utf8"),
+    fileBefore,
+    "the data file must be unchanged after a 404",
+  );
 });

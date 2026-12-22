@@ -143,6 +143,80 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
+/* Student form (T02): labelled fields, at the end of the page. */
+.formulari-alumne {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.camp {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.camp label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.camp input {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  min-width: 12rem;
+}
+
+/* The submit field sits at the end of the form row on wide screens. */
+.camp--accio {
+  margin-inline-start: auto;
+}
+
+/* Buttons: visible text, visible focus, delete visually distinct. */
+.botó {
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  padding: var(--space-2) var(--space-3);
+}
+
+.botó--primari {
+  background: var(--color-text);
+  color: var(--color-card);
+}
+
+.botó--primari:hover {
+  background: #111827;
+}
+
+/* The delete button is danger-styled: red text on a soft red background,
+   clearly different from the primary button. */
+.botó--eliminar {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  border-color: var(--color-error-bg);
+  font-size: 0.875rem;
+  padding: 0.25rem var(--space-2);
+}
+
+.botó--eliminar:hover {
+  border-color: var(--color-error);
+}
+
+/* Visible focus on every interactive element. */
+.botó:focus-visible,
+.camp input:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 /* Status badges: text plus a soft background colour, never colour alone. */
 .estat {
   font-size: 0.875rem;
