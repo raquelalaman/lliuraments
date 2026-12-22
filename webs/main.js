@@ -1,14 +1,16 @@
 // Lliuraments — DOM code: fetches /api/data, renders the board and
-// manages students (add / delete) and practices (add / edit / delete)
-// through the API.
+// manages students (add / delete), practices (add / edit / delete) and
+// deliveries (mark / undo) through the API.
 // All data comes from the server; nothing is hardcoded here.
 
 import {
   cellStatus,
+  clearDelivery,
   findDelivery,
   formatDate,
   removePractice,
   removeStudent,
+  setDelivery,
   statusLabel,
 } from "./lliuraments.js";
 
@@ -59,16 +61,64 @@ function hideMessage() {
   statusMessage.classList.remove("is-error");
 }
 
-/** Build one status cell: a badge-like td with a class and an aria-label. */
-function createStatusCell(status, columnTitle) {
+/**
+ * Build one pending cell: the "Pendent" badge plus a date input that
+ * marks the delivery when a date is picked. The input's aria-label names
+ * the student and the practice.
+ */
+function createPendingCell(student, practice, columnTitle) {
+  const cell = document.createElement("td");
+  cell.className = "cell estat estat--pending";
+  cell.setAttribute("aria-label", statusLabel("pending"));
+  cell.dataset.label = columnTitle;
+
+  const badge = document.createElement("span");
+  badge.className = "estat-etiqueta";
+  badge.textContent = statusLabel("pending");
+
+  const input = document.createElement("input");
+  input.type = "date";
+  input.className = "cell-data";
+  input.setAttribute(
+    "aria-label",
+    `Data de lliurament de ${student.name} per ${practice.title}`,
+  );
+  input.addEventListener("change", () => {
+    markDelivery(student, practice, input.value);
+  });
+
+  cell.append(badge, input);
+  return cell;
+}
+
+/**
+ * Build one marked cell (Lliurat or Tard): the status badge, the delivery
+ * date as DD/MM/YYYY and the "Desfer" button, the only way to change the
+ * cell. The cell is locked: clicking it does nothing.
+ */
+function createMarkedCell(status, delivery, student, practice, columnTitle) {
   const cell = document.createElement("td");
   cell.className = `cell estat estat--${status}`;
-  const label = statusLabel(status);
-  // The status is never conveyed by colour alone: the text is always there
-  // and the aria-label repeats it for assistive technology.
-  cell.setAttribute("aria-label", label);
+  cell.setAttribute("aria-label", statusLabel(status));
   cell.dataset.label = columnTitle;
-  cell.textContent = label;
+
+  const badge = document.createElement("span");
+  badge.className = "estat-etiqueta";
+  badge.textContent = statusLabel(status);
+
+  const date = document.createElement("span");
+  date.className = "cell-data";
+  date.textContent = formatDate(delivery.date);
+
+  const undoButton = document.createElement("button");
+  undoButton.type = "button";
+  undoButton.className = "botó botó--text";
+  undoButton.textContent = "Desfer";
+  undoButton.addEventListener("click", () => {
+    undoDelivery(student, practice);
+  });
+
+  cell.append(badge, date, undoButton);
   return cell;
 }
 
@@ -154,9 +204,14 @@ function renderBoard({ practices, students, deliveries }) {
     for (const practice of practices) {
       const delivery = findDelivery(deliveries, student.id, practice.id);
       const status = cellStatus(delivery, practice);
-      row.append(
-        createStatusCell(status, `${practice.title} — ${formatDate(practice.dueDate)}`),
-      );
+      const columnTitle = `${practice.title} — ${formatDate(practice.dueDate)}`;
+      if (status === "pending") {
+        row.append(createPendingCell(student, practice, columnTitle));
+      } else {
+        row.append(
+          createMarkedCell(status, delivery, student, practice, columnTitle),
+        );
+      }
     }
 
     // Last cell of every row: the delete button for this student.
@@ -190,6 +245,81 @@ async function deleteStudent(student) {
     const response = await fetch(`/api/students/${student.id}`, {
       method: "DELETE",
     });
+    if (!response.ok) {
+      throw new Error(`DELETE failed with status ${response.status}`);
+    }
+    const data = await response.json();
+    lastData = data;
+    renderBoard(data);
+  } catch {
+    // Server error or no response: restore the board and show the error.
+    if (previousData) {
+      renderBoard(previousData);
+    }
+    showWriteError();
+  }
+}
+
+/**
+ * Mark the delivery of one (student, practice) pair with the picked date:
+ * PUT the date and re-render the board from the server response. On
+ * failure the previous board is restored and a visible error message is
+ * shown; the page never goes blank.
+ */
+async function markDelivery(student, practice, date) {
+  if (date === "") return;
+
+  const previousData = lastData;
+  if (previousData) {
+    renderBoard(setDelivery(previousData, student.id, practice.id, date));
+  }
+
+  try {
+    const response = await fetch(
+      `/api/deliveries/${student.id}/${practice.id}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date }),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`PUT failed with status ${response.status}`);
+    }
+    const data = await response.json();
+    lastData = data;
+    renderBoard(data);
+  } catch {
+    // Server error or no response: restore the board and show the error.
+    if (previousData) {
+      renderBoard(previousData);
+    }
+    showWriteError();
+  }
+}
+
+/**
+ * Undo the delivery of one (student, practice) pair after a native
+ * confirm: DELETE the delivery and re-render the board from the server
+ * response. On failure the previous board is restored and a visible error
+ * message is shown; the page never goes blank.
+ */
+async function undoDelivery(student, practice) {
+  const confirmed = window.confirm(
+    `Segur que vols desfer el lliurament de ${student.name} per ${practice.title}?`,
+  );
+  if (!confirmed) return;
+
+  const previousData = lastData;
+  if (previousData) {
+    renderBoard(clearDelivery(previousData, student.id, practice.id));
+  }
+
+  try {
+    const response = await fetch(
+      `/api/deliveries/${student.id}/${practice.id}`,
+      { method: "DELETE" },
+    );
     if (!response.ok) {
       throw new Error(`DELETE failed with status ${response.status}`);
     }

@@ -1,5 +1,5 @@
 // Lliuraments — HTTP server: read-only board (T01) + student writes (T02)
-// + practice writes (T03).
+// + practice writes (T03) + delivery writes (T04).
 // Node built-in modules only, zero dependencies.
 //
 // `createServer(dataFile)` returns a server that is NOT yet listening.
@@ -13,10 +13,12 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  clearDelivery,
   isValidDate,
   nextId,
   removePractice,
   removeStudent,
+  setDelivery,
 } from "./webs/lliuraments.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -341,6 +343,96 @@ export function createServer(dataFile) {
     sendJson(res, 404, { error: "missatge" });
   }
 
+  /**
+   * Validate a delivery payload: `date` must be present, not blank after
+   * trimming, and a real YYYY-MM-DD calendar date. Returns the trimmed
+   * date or null.
+   */
+  function parseDeliveryPayload(body) {
+    let payload;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return null;
+    }
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      return null;
+    }
+    const { date } = payload;
+    if (typeof date !== "string") return null;
+    const trimmedDate = date.trim();
+    if (trimmedDate === "") return null;
+    if (!isValidDate(trimmedDate)) return null;
+    return trimmedDate;
+  }
+
+  /**
+   * Parse the studentId/practiceId pair from an /api/deliveries/:studentId/:practiceId
+   * path; null when the path does not match.
+   */
+  function parseDeliveryPath(pathname) {
+    const match = pathname.match(/^\/api\/deliveries\/(\d+)\/(\d+)$/);
+    if (!match) return null;
+    return { studentId: Number(match[1]), practiceId: Number(match[2]) };
+  }
+
+  /**
+   * Handle PUT /api/deliveries/:studentId/:practiceId (create or overwrite
+   * the delivery of the pair) and DELETE /api/deliveries/:studentId/:practiceId
+   * (clear it). Throws when the data file cannot be read or written; the
+   * caller answers 500 in that case.
+   */
+  async function handleDeliveriesRoute(req, res, pathname) {
+    const pair = parseDeliveryPath(pathname);
+    if (!pair) {
+      // Known /api/deliveries path with an unsupported method: 404.
+      sendJson(res, 404, { error: "missatge" });
+      return;
+    }
+    const { studentId, practiceId } = pair;
+
+    if (req.method !== "PUT" && req.method !== "DELETE") {
+      // Known /api/deliveries path with an unsupported method: 404.
+      sendJson(res, 404, { error: "missatge" });
+      return;
+    }
+
+    let date = null;
+    if (req.method === "PUT") {
+      const body = await readBody(req);
+      date = parseDeliveryPayload(body);
+      if (date === null) {
+        sendJson(res, 400, { error: "missatge" });
+        return;
+      }
+    }
+
+    await enqueueWrite(async () => {
+      const data = await readData();
+      const students = data.students ?? [];
+      const practices = data.practices ?? [];
+      const studentExists = students.some((student) => student.id === studentId);
+      const practiceExists = practices.some((practice) => practice.id === practiceId);
+      if (!studentExists || !practiceExists) {
+        // Unknown id: answer 404 and change nothing.
+        sendJson(res, 404, { error: "missatge" });
+        return;
+      }
+      if (req.method === "PUT") {
+        await writeData(setDelivery(data, studentId, practiceId, date));
+      } else {
+        await writeData(clearDelivery(data, studentId, practiceId));
+      }
+    });
+    if (res.writableEnded) return; // 404 was already sent inside the task.
+    const data = await readData();
+    sendJson(res, 200, {
+      practices: data.practices ?? [],
+      students: data.students ?? [],
+      deliveries: data.deliveries ?? [],
+    });
+  }
+
   return createHttpServer(async (req, res) => {
     let pathname;
     try {
@@ -390,6 +482,22 @@ export function createServer(dataFile) {
     if (pathname === "/api/practices" || /^\/api\/practices\/\d+$/.test(pathname)) {
       try {
         await handlePracticesRoute(req, res, pathname);
+      } catch {
+        // Data file unreadable or unwritable: answer an error, never crash.
+        if (!res.writableEnded) sendJson(res, 500, { error: "missatge" });
+      }
+      return;
+    }
+
+    // Delivery writes (T04). Every successful write answers 200 with the
+    // full updated data; invalid payloads answer 400 and unknown ids 404,
+    // both with { error: "missatge" } and without changing the data file.
+    if (
+      pathname === "/api/deliveries" ||
+      /^\/api\/deliveries\/\d+\/\d+$/.test(pathname)
+    ) {
+      try {
+        await handleDeliveriesRoute(req, res, pathname);
       } catch {
         // Data file unreadable or unwritable: answer an error, never crash.
         if (!res.writableEnded) sendJson(res, 500, { error: "missatge" });

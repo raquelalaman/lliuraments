@@ -5,12 +5,14 @@ import assert from "node:assert";
 
 import {
   cellStatus,
+  clearDelivery,
   findDelivery,
   formatDate,
   isValidDate,
   nextId,
   removePractice,
   removeStudent,
+  setDelivery,
   statusLabel,
 } from "../webs/lliuraments.js";
 
@@ -250,6 +252,120 @@ test("removePractice: returns a new object and never mutates the input", () => {
 
   assert.notStrictEqual(updated, data, "the result must be a new object");
   assert.notStrictEqual(updated.practices, data.practices, "new practices array");
+  assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
+  assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
+});
+
+test("setDelivery: creates the delivery for a pair that has none", () => {
+  const data = {
+    practices: [{ id: 1, title: "P1", dueDate: "2026-02-10" }],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [],
+  };
+
+  const updated = setDelivery(data, 1, 1, "2026-02-08");
+
+  assert.deepStrictEqual(
+    updated.deliveries,
+    [{ studentId: 1, practiceId: 1, date: "2026-02-08" }],
+    "the new delivery must be present for that pair",
+  );
+  assert.deepStrictEqual(updated.practices, data.practices, "practices are kept");
+  assert.deepStrictEqual(updated.students, data.students, "students are kept");
+});
+
+test("setDelivery: overwrites the date of a pair that already has one", () => {
+  const data = {
+    practices: [{ id: 1, title: "P1", dueDate: "2026-02-10" }],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-02-08" }],
+  };
+
+  const updated = setDelivery(data, 1, 1, "2026-02-09");
+
+  assert.deepStrictEqual(
+    updated.deliveries,
+    [{ studentId: 1, practiceId: 1, date: "2026-02-09" }],
+    "the existing delivery must be replaced, not duplicated",
+  );
+});
+
+test("setDelivery: keeps the other pairs' deliveries", () => {
+  const data = {
+    practices: [],
+    students: [],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-02-08" },
+      { studentId: 2, practiceId: 1, date: "2026-02-09" },
+      { studentId: 1, practiceId: 2, date: "2026-02-10" },
+    ],
+  };
+
+  const updated = setDelivery(data, 1, 1, "2026-02-11");
+
+  assert.deepStrictEqual(
+    updated.deliveries.filter(
+      (delivery) => !(delivery.studentId === 1 && delivery.practiceId === 1),
+    ),
+    [
+      { studentId: 2, practiceId: 1, date: "2026-02-09" },
+      { studentId: 1, practiceId: 2, date: "2026-02-10" },
+    ],
+    "the other pairs must be kept untouched",
+  );
+});
+
+test("setDelivery: returns a new object and never mutates the input", () => {
+  const data = {
+    practices: [{ id: 1, title: "P1", dueDate: "2026-02-10" }],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-02-08" }],
+  };
+  const snapshot = JSON.parse(JSON.stringify(data));
+
+  const updated = setDelivery(data, 1, 1, "2026-02-09");
+
+  assert.notStrictEqual(updated, data, "the result must be a new object");
+  assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
+  assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
+});
+
+test("clearDelivery: removes only the delivery of that pair", () => {
+  const data = {
+    practices: [{ id: 1, title: "P1", dueDate: "2026-02-10" }],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-02-08" },
+      { studentId: 2, practiceId: 1, date: "2026-02-09" },
+      { studentId: 1, practiceId: 2, date: "2026-02-10" },
+    ],
+  };
+
+  const updated = clearDelivery(data, 1, 1);
+
+  assert.deepStrictEqual(
+    updated.deliveries,
+    [
+      { studentId: 2, practiceId: 1, date: "2026-02-09" },
+      { studentId: 1, practiceId: 2, date: "2026-02-10" },
+    ],
+    "only the delivery of that pair must be gone",
+  );
+  assert.deepStrictEqual(updated.practices, data.practices, "practices are kept");
+  assert.deepStrictEqual(updated.students, data.students, "students are kept");
+});
+
+test("clearDelivery: returns a new object and never mutates the input", () => {
+  const data = {
+    practices: [{ id: 1, title: "P1", dueDate: "2026-02-10" }],
+    students: [{ id: 1, name: "Maria", group: "1SMR" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-02-08" }],
+  };
+  const snapshot = JSON.parse(JSON.stringify(data));
+
+  const updated = clearDelivery(data, 1, 1);
+
+  assert.notStrictEqual(updated, data, "the result must be a new object");
   assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
   assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
 });

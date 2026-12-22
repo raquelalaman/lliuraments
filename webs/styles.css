@@ -280,3 +280,37 @@ tbody tr:last-child td {
   background: var(--color-pending-bg);
   color: var(--color-pending);
 }
+
+/* Status cell contents (T04): the badge, the delivery date and the cell
+   action sit side by side on one line, never stacked. */
+.cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.estat-etiqueta {
+  font-weight: 600;
+}
+
+.cell-data {
+  font-size: 0.875rem;
+}
+
+/* The date input inside a pending cell: compact version of the form
+   inputs, same tokens. */
+.cell input[type="date"] {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0.125rem var(--space-2);
+}
+
+/* Visible focus on the cell date input too. */
+.cell input[type="date"]:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}

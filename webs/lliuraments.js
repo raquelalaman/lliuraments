@@ -131,3 +131,49 @@ export function removePractice(data, practiceId) {
     ),
   };
 }
+
+/**
+ * Mark the delivery of one (student, practice) pair: create it when the
+ * pair has none, overwrite the date when it already has one. Returns a
+ * NEW object: the input is never mutated.
+ *
+ * @param {{practices: Array, students: Array, deliveries: Array<{studentId: number, practiceId: number}>}} data
+ * @param {number} studentId id of the student.
+ * @param {number} practiceId id of the practice.
+ * @param {string} date delivery date as YYYY-MM-DD.
+ * @returns {{practices: Array, students: Array, deliveries: Array}} new data
+ *   whose deliveries hold { studentId, practiceId, date } for that pair.
+ */
+export function setDelivery(data, studentId, practiceId, date) {
+  const others = data.deliveries.filter(
+    (delivery) =>
+      !(delivery.studentId === studentId && delivery.practiceId === practiceId),
+  );
+  return {
+    practices: data.practices,
+    students: data.students,
+    deliveries: [...others, { studentId, practiceId, date }],
+  };
+}
+
+/**
+ * Clear the delivery of one (student, practice) pair: the new deliveries
+ * array has no entry with that pair. Returns a NEW object: the input is
+ * never mutated.
+ *
+ * @param {{practices: Array, students: Array, deliveries: Array<{studentId: number, practiceId: number}>}} data
+ * @param {number} studentId id of the student.
+ * @param {number} practiceId id of the practice.
+ * @returns {{practices: Array, students: Array, deliveries: Array}} new data
+ *   without the delivery of that pair.
+ */
+export function clearDelivery(data, studentId, practiceId) {
+  return {
+    practices: data.practices,
+    students: data.students,
+    deliveries: data.deliveries.filter(
+      (delivery) =>
+        !(delivery.studentId === studentId && delivery.practiceId === practiceId),
+    ),
+  };
+}
