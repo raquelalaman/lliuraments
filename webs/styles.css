@@ -1,13 +1,17 @@
 /* Lliuraments — single stylesheet.
    Design rules: tokens in :root, one system font stack, card blocks on a
    light gray page, dense readable table with horizontal scroll, status
-   badges (text + soft colour, never colour alone).
-   The mobile card layout and the sticky first column belong to T06. */
+   badges (icon + text + soft colour, never colour alone).
+   From 700px up the first column is sticky while the table scrolls
+   horizontally; below 700px the table becomes one card per student. */
 
 :root {
   /* Colours */
   --color-page: #f3f4f6;
   --color-card: #ffffff;
+  /* Slightly tinted card background: the sticky first column needs an
+     opaque background that still reads as part of the card. */
+  --color-card-muted: #f9fafb;
   --color-border: #e5e7eb;
   --color-text: #1f2937;
   --color-text-muted: #6b7280;
@@ -127,7 +131,7 @@ caption {
 
 th,
 td {
-  padding: var(--space-2) var(--space-3);
+  padding: 0.375rem var(--space-3);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   white-space: nowrap;
@@ -141,6 +145,33 @@ thead th {
 tbody tr:last-child th,
 tbody tr:last-child td {
   border-bottom: 0;
+}
+
+/* Dense rows (T06): from 700px up every student row is a single line no
+   taller than 56px. The row height is a minimum in table layout, and the
+   cell content (badge + date + action on one line) stays under it. */
+@media (min-width: 700px) {
+  tbody tr {
+    height: 56px;
+  }
+}
+
+/* Sticky first column (T06): from 700px up the student column stays
+   fixed while the table scrolls horizontally. The sticky cells need an
+   opaque background so the scrolled content does not show through.
+   The student-name column is capped at 280px: long names wrap inside
+   the capped column instead of widening it past the limit. */
+@media (min-width: 700px) {
+  thead th:first-child,
+  tbody th[scope="row"] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-card-muted);
+    max-width: 280px;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
 }
 
 /* Student and practice forms (T02, T03): labelled fields, at the end of
@@ -271,9 +302,23 @@ tbody tr:last-child td {
   outline-offset: 2px;
 }
 
-/* Status badges: text plus a soft background colour, never colour alone. */
+/* Status badges: icon plus text plus a soft background colour, never
+   colour alone. The icon is a CSS pseudo-element so the DOM and the
+   aria-labels stay untouched. */
 .estat {
   font-size: 0.875rem;
+}
+
+.estat--delivered .estat-etiqueta::before {
+  content: "✓ ";
+}
+
+.estat--late .estat-etiqueta::before {
+  content: "⚠ ";
+}
+
+.estat--pending .estat-etiqueta::before {
+  content: "○ ";
 }
 
 .estat--delivered {
@@ -330,4 +375,116 @@ tbody tr:last-child td {
 .cell input[type="date"]:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
+}
+
+/* Mobile card layout (T06): below 700px the table becomes one card per
+   student. Pure CSS: the HTML is unchanged and every data cell already
+   carries its data-label attribute, shown beside the cell content with
+   ::before + content: attr(data-label). The page never scrolls
+   horizontally from 360px up. */
+@media (max-width: 699px) {
+  /* The table loses its min-width and becomes a stack of blocks. */
+  table {
+    min-width: 0;
+  }
+
+  /* The caption is hidden on mobile. The header row stays visible: only
+     the practice headers show, as blocks with the title, the date and the
+     actions stacked one under the other, before the cards. The corner cell
+     (first child) and the summary header cells are hidden. */
+  caption {
+    display: none;
+  }
+
+  thead th:not(.capcalera-practica) {
+    display: none;
+  }
+
+  thead th.capcalera-practica {
+    display: block;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+  }
+
+  /* The date and the actions wrap inside the header block instead of
+     forcing a wide single line. */
+  thead th.capcalera-practica .practica-meta {
+    flex-wrap: wrap;
+  }
+
+  table,
+  tbody,
+  tr,
+  th,
+  td {
+    display: block;
+  }
+
+  /* One card per student row. */
+  tbody tr {
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-3);
+    overflow: hidden;
+  }
+
+  tbody tr:last-child th,
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  /* Student name at the top of the card. */
+  tbody th[scope="row"] {
+    background: var(--color-page);
+    font-size: 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  /* One line per practice: the column title (data-label) beside the
+     cell content. The content wraps inside the remaining space so the
+     page never scrolls horizontally. */
+  tbody td {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    white-space: normal;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 50%;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    white-space: normal;
+  }
+
+  /* The date input inside a pending cell fills the rest of the line. */
+  .cell input[type="date"] {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Comfortable mobile touch targets (T06): every interactive element is
+   at least 44px tall on small screens. */
+@media (max-width: 699px) {
+  .botó {
+    min-height: 44px;
+  }
+
+  .botó--text {
+    padding-inline: var(--space-3);
+  }
+
+  .camp input,
+  .cell input[type="date"] {
+    min-height: 44px;
+  }
 }
