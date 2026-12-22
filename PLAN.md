@@ -68,5 +68,5 @@ Key constraint honored: no web file lives at the repo root — everything the br
 2:[done] T02 · Manage students — `tasks/T02-manage-students.md` (depends on T01)
 3:[done] T03 · Manage practices — `tasks/T03-manage-practices.md` (depends on T01)
 4:[done] T04 · Mark a delivery — `tasks/T04-mark-a-delivery.md` (depends on T02, T03)
-5:[ready] T05 · Column and row insights — `tasks/T05-column-and-row-insights.md` (depends on T04)
-6:[backlog] T06 · Polish — `tasks/T06-polish.md` (depends on T04, T05)
+5:[done] T05 · Column and row insights — `tasks/T05-column-and-row-insights.md` (depends on T04)
+6:[ready] T06 · Polish — `tasks/T06-polish.md` (depends on T04, T05)

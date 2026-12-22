@@ -6,10 +6,12 @@
 import {
   cellStatus,
   clearDelivery,
+  columnTotals,
   findDelivery,
   formatDate,
   removePractice,
   removeStudent,
+  rowTotals,
   setDelivery,
   statusLabel,
 } from "./lliuraments.js";
@@ -139,10 +141,38 @@ function createDeleteCell(student) {
 }
 
 /**
- * Build one practice column header: the title, the due date as
- * DD/MM/YYYY and the "Edita" / "Elimina" action buttons.
+ * Build the summary cell of one student row: the three counts with the
+ * labels Lliurat, Tard and Pendent (e.g. "Lliurat 2 · Tard 1 · Pendent 3").
+ * It is the last cell of the row.
  */
-function createPracticeHeader(practice) {
+function createRowSummaryCell(student, practices, deliveries) {
+  const totals = rowTotals(deliveries, student.id, practices);
+  const cell = document.createElement("td");
+  cell.className = "cell cell-resum";
+  cell.dataset.label = "Resum";
+  cell.textContent = [
+    `${statusLabel("delivered")} ${totals.delivered}`,
+    `${statusLabel("late")} ${totals.late}`,
+    `${statusLabel("pending")} ${totals.pending}`,
+  ].join(" · ");
+  return cell;
+}
+
+/** The current date as YYYY-MM-DD, for the days-remaining computation. */
+function todayIso() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Build one practice column header: the title, the due date as
+ * DD/MM/YYYY, the "Edita" / "Elimina" action buttons and, as the last
+ * line of the column, the summary cell with the delivery percentage and
+ * the days remaining.
+ */
+function createPracticeHeader(practice, students, deliveries) {
   const head = document.createElement("th");
   head.scope = "col";
   head.className = "capcalera-practica";
@@ -175,8 +205,29 @@ function createPracticeHeader(practice) {
   });
 
   meta.append(date, editButton, deleteButton);
-  head.append(title, meta);
+  head.append(title, meta, createColumnSummary(practice, students, deliveries));
   return head;
+}
+
+/**
+ * Build the summary of one practice column: the delivery percentage and
+ * the days remaining (e.g. "75% · 5 dies restants", or "0% · vencuda"
+ * when the due date has passed). It is the last line of the column.
+ */
+function createColumnSummary(practice, students, deliveries) {
+  const { percentage, daysRemaining, overdue } = columnTotals(
+    deliveries,
+    practice,
+    students,
+    todayIso(),
+  );
+  const summary = document.createElement("span");
+  summary.className = "practica-resum";
+  const days = overdue
+    ? "vencuda"
+    : `${daysRemaining} ${daysRemaining === 1 ? "dia restant" : "dies restants"}`;
+  summary.textContent = `${percentage}% · ${days}`;
+  return summary;
 }
 
 /** Render the whole board: one row per student, one column per practice. */
@@ -190,7 +241,7 @@ function renderBoard({ practices, students, deliveries }) {
   headRow.append(corner);
 
   for (const practice of practices) {
-    headRow.append(createPracticeHeader(practice));
+    headRow.append(createPracticeHeader(practice, students, deliveries));
   }
 
   for (const student of students) {
@@ -216,6 +267,10 @@ function renderBoard({ practices, students, deliveries }) {
 
     // Last cell of every row: the delete button for this student.
     row.append(createDeleteCell(student));
+
+    // Last cell of every row: the row summary (Lliurat / Tard / Pendent
+    // counts) for this student.
+    row.append(createRowSummaryCell(student, practices, deliveries));
 
     tableBody.append(row);
   }

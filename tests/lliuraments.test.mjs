@@ -6,12 +6,14 @@ import assert from "node:assert";
 import {
   cellStatus,
   clearDelivery,
+  columnTotals,
   findDelivery,
   formatDate,
   isValidDate,
   nextId,
   removePractice,
   removeStudent,
+  rowTotals,
   setDelivery,
   statusLabel,
 } from "../webs/lliuraments.js";
@@ -368,4 +370,139 @@ test("clearDelivery: returns a new object and never mutates the input", () => {
   assert.notStrictEqual(updated, data, "the result must be a new object");
   assert.notStrictEqual(updated.deliveries, data.deliveries, "new deliveries array");
   assert.deepStrictEqual(data, snapshot, "the input must not be mutated");
+});
+
+test("rowTotals: counts the three statuses for one student", () => {
+  const practices = [
+    { id: 1, title: "P1", dueDate: "2026-02-10" },
+    { id: 2, title: "P2", dueDate: "2026-02-20" },
+    { id: 3, title: "P3", dueDate: "2026-03-01" },
+  ];
+  const studentDeliveries = [
+    { studentId: 1, practiceId: 1, date: "2026-02-08" }, // delivered
+    { studentId: 1, practiceId: 2, date: "2026-02-21" }, // late
+    // practice 3: no delivery → pending
+  ];
+
+  const totals = rowTotals(studentDeliveries, 1, practices);
+
+  assert.deepStrictEqual(totals, { delivered: 1, late: 1, pending: 1 });
+});
+
+test("rowTotals: a student with no deliveries at all is all pending", () => {
+  const practices = [
+    { id: 1, title: "P1", dueDate: "2026-02-10" },
+    { id: 2, title: "P2", dueDate: "2026-02-20" },
+  ];
+  const deliveries = [{ studentId: 1, practiceId: 1, date: "2026-02-08" }];
+
+  const totals = rowTotals(deliveries, 2, practices);
+
+  assert.deepStrictEqual(totals, { delivered: 0, late: 0, pending: 2 });
+});
+
+test("rowTotals: other students' deliveries are not counted", () => {
+  const practices = [
+    { id: 1, title: "P1", dueDate: "2026-02-10" },
+    { id: 2, title: "P2", dueDate: "2026-02-20" },
+  ];
+  const deliveries = [
+    { studentId: 1, practiceId: 1, date: "2026-02-08" },
+    { studentId: 1, practiceId: 2, date: "2026-02-21" },
+    { studentId: 2, practiceId: 1, date: "2026-02-09" },
+  ];
+
+  const totals = rowTotals(deliveries, 1, practices);
+
+  assert.deepStrictEqual(totals, { delivered: 1, late: 1, pending: 0 });
+  // The other student's own totals are independent.
+  assert.deepStrictEqual(rowTotals(deliveries, 2, practices), {
+    delivered: 1,
+    late: 0,
+    pending: 1,
+  });
+});
+
+test("rowTotals: an empty practice list gives all-zero totals", () => {
+  const totals = rowTotals([{ studentId: 1, practiceId: 1, date: "2026-02-08" }], 1, []);
+  assert.deepStrictEqual(totals, { delivered: 0, late: 0, pending: 0 });
+});
+
+test("columnTotals: percentage with all, some and no deliveries", () => {
+  const practice = { id: 1, title: "P1", dueDate: "2026-02-10" };
+  const students = [
+    { id: 1, name: "A", group: "G" },
+    { id: 2, name: "B", group: "G" },
+    { id: 3, name: "C", group: "G" },
+    { id: 4, name: "D", group: "G" },
+  ];
+
+  const all = columnTotals(
+    students.map((student) => ({ studentId: student.id, practiceId: 1, date: "2026-02-09" })),
+    practice,
+    students,
+    "2026-02-01",
+  );
+  assert.strictEqual(all.percentage, 100);
+
+  const some = columnTotals(
+    [
+      { studentId: 1, practiceId: 1, date: "2026-02-09" },
+      { studentId: 3, practiceId: 1, date: "2026-02-09" },
+    ],
+    practice,
+    students,
+    "2026-02-01",
+  );
+  assert.strictEqual(some.percentage, 50);
+
+  const none = columnTotals([], practice, students, "2026-02-01");
+  assert.strictEqual(none.percentage, 0);
+});
+
+test("columnTotals: percentage is 0 when there are no students", () => {
+  const practice = { id: 1, title: "P1", dueDate: "2026-02-10" };
+  const totals = columnTotals([], practice, [], "2026-02-01");
+  assert.strictEqual(totals.percentage, 0);
+});
+
+test("columnTotals: percentage counts late deliveries too (a delivery is a delivery)", () => {
+  const practice = { id: 1, title: "P1", dueDate: "2026-02-10" };
+  const students = [
+    { id: 1, name: "A", group: "G" },
+    { id: 2, name: "B", group: "G" },
+  ];
+  const totals = columnTotals(
+    [{ studentId: 1, practiceId: 1, date: "2026-02-15" }], // late
+    practice,
+    students,
+    "2026-02-01",
+  );
+  assert.strictEqual(totals.percentage, 50);
+});
+
+test("columnTotals: daysRemaining is positive, zero (due today) and negative", () => {
+  const students = [{ id: 1, name: "A", group: "G" }];
+
+  const future = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-15" }, students, "2026-02-10");
+  assert.strictEqual(future.daysRemaining, 5);
+
+  const today = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-10" }, students, "2026-02-10");
+  assert.strictEqual(today.daysRemaining, 0);
+
+  const past = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-05" }, students, "2026-02-10");
+  assert.strictEqual(past.daysRemaining, -5);
+});
+
+test("columnTotals: overdue is true only after the due date", () => {
+  const students = [{ id: 1, name: "A", group: "G" }];
+
+  const before = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-11" }, students, "2026-02-10");
+  assert.strictEqual(before.overdue, false);
+
+  const onTheDay = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-10" }, students, "2026-02-10");
+  assert.strictEqual(onTheDay.overdue, false, "due today is not overdue yet");
+
+  const after = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-09" }, students, "2026-02-10");
+  assert.strictEqual(after.overdue, true);
 });

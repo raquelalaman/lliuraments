@@ -177,3 +177,66 @@ export function clearDelivery(data, studentId, practiceId) {
     ),
   };
 }
+
+/**
+ * Count the three statuses for one student across the practices: a
+ * practice with no delivery counts as pending. Status logic is not
+ * duplicated: every cell goes through cellStatus.
+ *
+ * @param {Array<{studentId: number, practiceId: number, date: string}>} deliveries
+ * @param {number} studentId id of the student to count.
+ * @param {Array<{id: number, dueDate: string}>} practices the practices to count.
+ * @returns {{delivered: number, late: number, pending: number}} the counts
+ *   of the three statuses for that student.
+ */
+export function rowTotals(deliveries, studentId, practices) {
+  const totals = { delivered: 0, late: 0, pending: 0 };
+  for (const practice of practices) {
+    const delivery = findDelivery(deliveries, studentId, practice.id);
+    totals[cellStatus(delivery, practice)] += 1;
+  }
+  return totals;
+}
+
+/**
+ * Delivery percentage and days remaining for one practice column.
+ * `percentage` is the integer percent of students that have a delivery
+ * for the practice (0 when there are no students); `daysRemaining` is
+ * the number of days from `today` to the due date (negative once
+ * passed); `overdue` is true when the due date is before today. Date
+ * comparisons are plain YYYY-MM-DD string comparisons (no timezone math).
+ *
+ * @param {Array<{studentId: number, practiceId: number, date: string}>} deliveries
+ * @param {{id: number, dueDate: string}} practice the practice of the column.
+ * @param {Array<{id: number}>} students the students of the board.
+ * @param {string} today the current date as YYYY-MM-DD.
+ * @returns {{percentage: number, daysRemaining: number, overdue: boolean}}
+ *   the column insights.
+ */
+export function columnTotals(deliveries, practice, students, today) {
+  const withDelivery = students.filter((student) =>
+    Boolean(findDelivery(deliveries, student.id, practice.id)),
+  ).length;
+  const percentage =
+    students.length === 0 ? 0 : Math.round((withDelivery / students.length) * 100);
+  const daysRemaining = daysBetween(today, practice.dueDate);
+  const overdue = practice.dueDate < today;
+  return { percentage, daysRemaining, overdue };
+}
+
+/**
+ * Number of days from one YYYY-MM-DD date to another (negative when the
+ * second date is before the first). Calendar arithmetic on the date
+ * parts only, no timezone math.
+ *
+ * @param {string} fromIso date as YYYY-MM-DD.
+ * @param {string} toIso date as YYYY-MM-DD.
+ * @returns {number} days from `fromIso` to `toIso`.
+ */
+function daysBetween(fromIso, toIso) {
+  const [fromYear, fromMonth, fromDay] = fromIso.split("-").map(Number);
+  const [toYear, toMonth, toDay] = toIso.split("-").map(Number);
+  const from = Date.UTC(fromYear, fromMonth - 1, fromDay);
+  const to = Date.UTC(toYear, toMonth - 1, toDay);
+  return Math.round((to - from) / 86400000);
+}

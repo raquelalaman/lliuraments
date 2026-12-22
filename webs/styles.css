@@ -237,6 +237,16 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
 }
 
+/* Column summary (T05): the delivery percentage and the days remaining,
+   the last line of the practice header, small muted text on one line. */
+.practica-resum {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
 /* Header actions (T03): small text-only buttons — no background, no
    border. The delete action is danger-coloured, never colour alone. */
 .botó--text {
@@ -295,6 +305,13 @@ tbody tr:last-child td {
 
 .cell-data {
   font-size: 0.875rem;
+}
+
+/* Row summary (T05): the last cell of every student row, the three
+   counts in small muted text on one line. */
+.cell-resum {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
 }
 
 /* The date input inside a pending cell: compact version of the form
