@@ -54,3 +54,5 @@ The task workflow below runs **only** when the user runs `/next-task` or `/run-t
 - GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
 - Playwright MCP: available to inspect, debug and interact with websites.
 - deliveries MCP: local server in `.agents/mcp/deliveries/`, registered in `opencode.json` under `mcp.servers` with the command `["node", ".agents/mcp/deliveries/server.js"]`. It reads and writes `data/lliuraments.json` through its three tools; use it instead of editing the data file by hand.
+- Google Drive, Sheets, Docs and Slides MCPs: configured globally; act on my Google account with OAuth (drive scope). Creating files is allowed; every other Drive tool asks me first; sharing is denied.
+- Gmail MCP: configured globally (gmail.modify scope). Every Gmail tool asks me first, including sending; creating filters is denied.
