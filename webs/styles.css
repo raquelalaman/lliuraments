@@ -103,6 +103,32 @@ section h2 {
   color: var(--color-error);
 }
 
+/* Student name filter (T07): a labelled text field above the table.
+   Same tokens as the form fields; the label sits beside the input on
+   wide screens and above it on small ones. */
+.filtre {
+  margin: 0 0 var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.filtre label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.filtre input {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  min-width: 12rem;
+}
+
 /* Dense table, horizontally scrollable when it does not fit the window
    (this is what keeps the page readable from 375px up). */
 .taula-scroll {
@@ -297,7 +323,8 @@ tbody tr:last-child td {
 
 /* Visible focus on every interactive element. */
 .botó:focus-visible,
-.camp input:focus-visible {
+.camp input:focus-visible,
+.filtre input:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
 }
@@ -484,6 +511,7 @@ tbody tr:last-child td {
   }
 
   .camp input,
+  .filtre input,
   .cell input[type="date"] {
     min-height: 44px;
   }

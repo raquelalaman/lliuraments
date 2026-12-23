@@ -7,6 +7,7 @@ import {
   cellStatus,
   clearDelivery,
   columnTotals,
+  filterStudentsByName,
   findDelivery,
   formatDate,
   isValidDate,
@@ -505,4 +506,63 @@ test("columnTotals: overdue is true only after the due date", () => {
 
   const after = columnTotals([], { id: 1, title: "P", dueDate: "2026-02-09" }, students, "2026-02-10");
   assert.strictEqual(after.overdue, true);
+});
+
+const students = [
+  { id: 1, name: "Maria López", group: "1SMR" },
+  { id: 2, name: "Jan Novak", group: "1SMR" },
+  { id: 3, name: "marina Costa", group: "1ASX" },
+];
+
+test("filterStudentsByName: returns the students whose name contains the query", () => {
+  const filtered = filterStudentsByName(students, "a");
+
+  assert.deepStrictEqual(
+    filtered.map((student) => student.id),
+    [1, 2, 3],
+    "every name contains an 'a' (Maria, Jan, marina)",
+  );
+
+  const onlyJan = filterStudentsByName(students, "ov");
+  assert.deepStrictEqual(
+    onlyJan.map((student) => student.id),
+    [2],
+    "only Jan Novak contains 'ov'",
+  );
+});
+
+test("filterStudentsByName: matching ignores case on both sides", () => {
+  assert.deepStrictEqual(
+    filterStudentsByName(students, "MARIA").map((student) => student.id),
+    [1],
+    "an uppercase query matches a lowercase name",
+  );
+  assert.deepStrictEqual(
+    filterStudentsByName(students, "marina").map((student) => student.id),
+    [3],
+    "a lowercase query matches an uppercase name",
+  );
+});
+
+test("filterStudentsByName: a non-matching query returns an empty list", () => {
+  assert.deepStrictEqual(filterStudentsByName(students, "zzz"), []);
+});
+
+test("filterStudentsByName: an empty or whitespace-only query returns all students", () => {
+  assert.deepStrictEqual(filterStudentsByName(students, ""), students);
+  assert.deepStrictEqual(filterStudentsByName(students, "   "), students);
+  assert.deepStrictEqual(filterStudentsByName(students, "\t "), students);
+});
+
+test("filterStudentsByName: never mutates the input array", () => {
+  const input = [
+    { id: 1, name: "Maria López", group: "1SMR" },
+    { id: 2, name: "Jan Novak", group: "1SMR" },
+  ];
+  const snapshot = JSON.parse(JSON.stringify(input));
+
+  const filtered = filterStudentsByName(input, "jan");
+
+  assert.notStrictEqual(filtered, input, "the result must be a new array");
+  assert.deepStrictEqual(input, snapshot, "the input must not be mutated");
 });

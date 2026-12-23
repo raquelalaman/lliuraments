@@ -7,6 +7,7 @@ import {
   cellStatus,
   clearDelivery,
   columnTotals,
+  filterStudentsByName,
   findDelivery,
   formatDate,
   removePractice,
@@ -20,6 +21,7 @@ const scrollWrap = document.querySelector(".taula-scroll");
 const statusMessage = document.getElementById("estat");
 const headRow = document.getElementById("capcalera-practiques");
 const tableBody = document.getElementById("cossos-estudiants");
+const filterInput = document.getElementById("filtre-nom");
 const studentForm = document.getElementById("form-alumne");
 const nameInput = document.getElementById("alumne-nom");
 const groupInput = document.getElementById("alumne-grup");
@@ -280,6 +282,20 @@ function renderBoard({ practices, students, deliveries }) {
 }
 
 /**
+ * Re-render the board from the last data received, narrowed by the
+ * name filter: only the students whose name matches the filter field
+ * are shown (the same filtered list drives the table and the mobile
+ * card layout). No refetch: the filter is pure client-side logic.
+ */
+function renderFiltered() {
+  if (!lastData) return;
+  renderBoard({
+    ...lastData,
+    students: filterStudentsByName(lastData.students, filterInput.value),
+  });
+}
+
+/**
  * Delete one student after a native confirm. The board is updated
  * optimistically with removeStudent (student + their deliveries) and
  * re-rendered from the server response; on failure the previous board
@@ -530,4 +546,5 @@ async function loadBoard() {
 
 studentForm.addEventListener("submit", addStudent);
 practiceForm.addEventListener("submit", submitPractice);
+filterInput.addEventListener("input", renderFiltered);
 loadBoard();

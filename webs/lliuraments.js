@@ -179,6 +179,24 @@ export function clearDelivery(data, studentId, practiceId) {
 }
 
 /**
+ * Filter students by name: keep the students whose name contains the
+ * query as a substring, ignoring case (both sides lowercased before
+ * comparing). An empty or whitespace-only query keeps every student.
+ * Returns a NEW array: the input is never mutated.
+ *
+ * @param {Array<{name: string}>} students the students to filter.
+ * @param {string} query the text to look for inside the names.
+ * @returns {Array<{name: string}>} the matching students, in input order.
+ */
+export function filterStudentsByName(students, query) {
+  const needle = String(query ?? "").trim().toLowerCase();
+  if (needle === "") return [...students];
+  return students.filter((student) =>
+    student.name.toLowerCase().includes(needle),
+  );
+}
+
+/**
  * Count the three statuses for one student across the practices: a
  * practice with no delivery counts as pending. Status logic is not
  * duplicated: every cell goes through cellStatus.
