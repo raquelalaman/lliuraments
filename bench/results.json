@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-23T21:24:54.980Z",
+  "models": [
+    {
+      "model": "active-model",
+      "where": "course server",
+      "tokensPerSecond": 60.3,
+      "runs": [
+        57.5,
+        60.3,
+        60.5
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": ""
+    },
+    {
+      "model": "deepseek-flash",
+      "where": "course server",
+      "tokensPerSecond": 139.4,
+      "runs": [
+        130,
+        140.4,
+        139.4
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": ""
+    },
+    {
+      "model": "/models/LFM3-1.7B-Q4_K_M.gguf",
+      "where": "my computer",
+      "tokensPerSecond": 16.4,
+      "runs": [
+        16.9,
+        15.8,
+        16.4
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": ""
+    }
+  ]
+}
