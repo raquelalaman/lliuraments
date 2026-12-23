@@ -28,6 +28,17 @@
       "deliveries": {
         "type": "local",
         "command": ["node", ".agents/mcp/deliveries/server.js"]
+      },
+      "local-rag": {
+        "type": "local",
+        "command": ["npx", "-y", "mcp-local-rag"],
+        "environment": {
+          "BASE_DIR": "/home/isard/lliuraments/documents",
+          "DB_PATH": "/home/isard/lliuraments/.rag/lancedb",
+          "CACHE_DIR": "/home/isard/lliuraments/.rag/models",
+          "MODEL_NAME": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+          "RAG_DTYPE": "q8"
+        }
       }
     }
   }

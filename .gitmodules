@@ -1,3 +1,6 @@
 [submodule "ia-05-mcp"]
 	path = ia-05-mcp
 	url = git@github.com:raquelalaman/ia-05-mcp.git
+[submodule "ia-07-rag"]
+	path = ia-07-rag
+	url = https://github.com/raquelalaman/ia-07-rag.git
