@@ -31,6 +31,7 @@ The task workflow below runs **only** when the user runs `/next-task` or `/run-t
 - `webs/` — the whole web app: `index.html`, `styles.css`, `main.js` (DOM code) and `lliuraments.js` (app logic as pure functions, one ES module shared by the page and the server). No web file lives at the repo root.
 - `data/lliuraments.json` — the data file. The page reads and saves data only through the API (`GET /api/data` with `cache: "no-store"`, plus the write endpoints); it never reads the file directly and never carries data hardcoded in its code or HTML.
 - `tests/` — tests run by `node --test`: `lliuraments.test.mjs` (pure logic) and `api.test.mjs` (API tests on port 0 with a temporary copy of the data).
+- `cli/` — a minimal function-calling CLI (Node 20+, ES modules, no dependencies) over the same data. `src/app.js` takes the question from the command line and runs the function-calling loop (at most 5 model calls); `src/tools.js` exposes the three tools (`get_student_by_name`, `get_student_summary`, `get_pending_practices`) and their `TOOL_DEFINITIONS`, reading `data/lliuraments.json` directly; `src/llm.js` sends the messages to the chat completions endpoint. It is configured from `cli/settings.env` (see `cli/settings.env.example`) and run with `npm start -- "question"` inside `cli/`.
 - The app starts with `npm start` and opens at http://localhost:3000.
 
 ## Validation
