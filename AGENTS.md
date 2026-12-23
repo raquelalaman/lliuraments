@@ -1,6 +1,6 @@
 # AGENTS.md — Lliuraments
 
-Guide to the OpenCode harness of this repository: the agents in `.agents/agents/`, the commands in `.agents/commands/`, the skills in `.agents/skills/` and the task workflow they implement. `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
+Guide to the OpenCode harness of this repository: the agents in `.agents/agents/`, the commands in `.agents/commands/`, the skills in `.agents/skills/`, the MCP servers in `.agents/mcp/` and the task workflow they implement. `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never to `.opencode/`.
 
 ## When the task workflow runs
 
@@ -32,6 +32,9 @@ The task workflow below runs **only** when the user runs `/next-task` or `/run-t
 - `data/lliuraments.json` — the data file. The page reads and saves data only through the API (`GET /api/data` with `cache: "no-store"`, plus the write endpoints); it never reads the file directly and never carries data hardcoded in its code or HTML.
 - `tests/` — tests run by `node --test`: `lliuraments.test.mjs` (pure logic) and `api.test.mjs` (API tests on port 0 with a temporary copy of the data).
 - `cli/` — a minimal function-calling CLI (Node 20+, ES modules, no dependencies) over the same data. `src/app.js` takes the question from the command line and runs the function-calling loop (at most 5 model calls); `src/tools.js` exposes the three tools (`get_student_by_name`, `get_student_summary`, `get_pending_practices`) and their `TOOL_DEFINITIONS`, reading `data/lliuraments.json` directly; `src/llm.js` sends the messages to the chat completions endpoint. It is configured from `cli/settings.env` (see `cli/settings.env.example`) and run with `npm start -- "question"` inside `cli/`.
+- `.agents/mcp/deliveries/` — a local MCP server (ES modules; the only dependencies are `@modelcontextprotocol/sdk` and `zod`) that lets an agent consult, add and remove deliveries in `data/lliuraments.json` without editing the file by hand. It exposes three tools — `list_pending` (optional `group`), `add_delivery` (`studentId`, `practiceId`, `date` in `YYYY-MM-DD`) and `remove_delivery` (`studentId`, `practiceId`) — with clear errors that save nothing when validation fails. The pure logic is exported and tested with `node:test` on sample data; the data-file path is resolved from `import.meta.url`, not from the current directory. It is registered in `opencode.json` under `mcp.servers` and its tests run with `npm --prefix .agents/mcp/deliveries test`.
+- `docs/captures/` — screenshots saved while verifying pages in a real browser with the Playwright MCP.
+- `ia-05-mcp/` — a self-contained exercise folder (a to-do app page with its own `AGENTS.md`); it is not part of the main app.
 - The app starts with `npm start` and opens at http://localhost:3000.
 
 ## Validation
@@ -39,10 +42,15 @@ The task workflow below runs **only** when the user runs `/next-task` or `/run-t
 - Run `npm test` (it runs `node --test`) after every change and before declaring anything done.
 - The reviewer runs the full suite, not only the new tests, and pastes the complete `npm test` output in its report. A task is `done` only if the tests pass.
 - Nobody runs `npm start` during development: the server never exits and would hang the agent.
-- No test may modify `data/lliuraments.json`: API tests copy the data to a temporary file first.
+- No test may modify `data/lliuraments.json`: API tests copy the data to a temporary file first. The deliveries MCP tests use sample data defined inside the test file and never touch the real data file.
 
 ## Language
 
 - Everything in the harness — agents, commands, skills, this file — plus all code, comments, file and function names, JSON keys, `PLAN.md`, task files and commit messages is written **in English**, even when the user writes in Catalan.
-- Only user-facing text on the web and `README.md` are written **in Catalan**.
+- Only user-facing text on the web and the root `README.md` are written **in Catalan**; the deliveries MCP README is developer documentation and stays in English.
 - Answer the user in the user's own language.
+
+# MCPs
+- GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
+- Playwright MCP: available to inspect, debug and interact with websites.
+- deliveries MCP: local server in `.agents/mcp/deliveries/`, registered in `opencode.json` under `mcp.servers` with the command `["node", ".agents/mcp/deliveries/server.js"]`. It reads and writes `data/lliuraments.json` through its three tools; use it instead of editing the data file by hand.

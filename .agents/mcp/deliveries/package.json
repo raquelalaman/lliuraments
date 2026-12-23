@@ -1,0 +1,14 @@
+{
+  "name": "deliveries-mcp",
+  "version": "1.0.0",
+  "description": "MCP server to consult, add and remove student deliveries in data/lliuraments.json",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.0.0"
+  }
+}
